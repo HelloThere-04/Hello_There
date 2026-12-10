@@ -1,0 +1,9 @@
+{
+  "name": "sleep-ab-logger",
+  "private": true,
+  "description": "Sleep A/B Logger — a local-first PWA for personal sleep experiments.",
+  "scripts": {
+    "dev": "python3 -m http.server 8080 --directory public",
+    "deploy": "npx wrangler@latest pages deploy public --project-name sleep-ab --branch main"
+  }
+}

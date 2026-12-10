@@ -1,5 +1,5 @@
 /* Sleep A/B Logger service worker — offline app shell. Bump VERSION on every deploy. */
-const VERSION = 'sleepab-v1';
+const VERSION = 'sleepab-v3';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -10,7 +10,8 @@ self.addEventListener('activate', (e) => {
 });
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.includes('/api/')) return;
   // network-first so updates arrive quickly, cache fallback so it works offline
   e.respondWith(
     fetch(req).then((res) => {

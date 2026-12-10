@@ -1,4 +1,5 @@
-/* Sleep A/B Logger — local-first PWA. All data stays in this browser (localStorage). */
+/* Sleep A/B Logger — local-first PWA with optional cloud sync.
+   Data lives in this browser (localStorage); sync mirrors it to Cloudflare KV under a private code. */
 'use strict';
 
 /* =========================================================================
@@ -6,7 +7,6 @@
    ========================================================================= */
 const ICONS = {
   moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
-  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   sunrise: '<path d="M17 18a5 5 0 0 0-10 0M12 2v7M4.2 10.2l1.4 1.4M1 18h2M21 18h2M18.4 11.6l1.4-1.4M23 22H1M8 6l4-4 4 4"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   chart: '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',
@@ -15,11 +15,12 @@ const ICONS = {
   chev: '<path d="M9 18l6-6-6-6"/>',
   check: '<path d="M20 6L9 17l-5-5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
-  heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/>',
   pulse: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
   watch: '<rect x="6" y="6" width="12" height="12" rx="3"/><path d="M9 6l1-4h4l1 4M9 18l1 4h4l1-4M12 10v2l1 1"/>',
   smile: '<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/>',
-  cup: '<path d="M17 8h1a4 4 0 0 1 0 8h-1M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8zM6 2v3M10 2v3M14 2v3"/>',
+  wind: '<path d="M9.6 4.6A2 2 0 1 1 11 8H2M12.6 19.4A2 2 0 1 0 14 16H2M17.5 8a2.5 2.5 0 1 1 2 4H2"/>',
+  video: '<rect x="2" y="6" width="14" height="12" rx="2"/><path d="M22 8l-6 4 6 4z"/>',
+  clipboard: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M9 14l2 2 4-4"/>',
   sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
   copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
@@ -29,6 +30,11 @@ const ICONS = {
   trash: '<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>',
   note: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
   x: '<path d="M18 6L6 18M6 6l12 12"/>',
+  cloud: '<path d="M18 10h-1.3A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/>',
+  refresh: '<path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.5 9a9 9 0 0 1 14.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0 0 20.5 15"/>',
+  skip: '<path d="M5 4l10 8-10 8V4zM19 5v14"/>',
+  history: '<path d="M3 3v5h5"/><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"/><path d="M12 7v5l4 2"/>',
+  bed: '<path d="M2 4v16M2 8h18a2 2 0 0 1 2 2v10M2 17h20M6 8v9"/>',
 };
 const icon = (n, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 
@@ -36,40 +42,52 @@ const icon = (n, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hid
    Metric registry
    ========================================================================= */
 // type: scale | int | dec | duration (minutes) | time (HH:MM) | bool | choice | text
-// better: 'up' | 'down' | undefined (neutral) ; wrap: time after midnight counts as late evening
+// better: 'up' | 'down' ; wrap: a time after midnight counts as late evening ; dyn: uses the experiment's rating scale
 const SOURCES = [
   {
-    id: 'evening', name: 'Evening routine', short: 'Evening', icon: 'moon', when: 'evening',
-    blurb: 'Habits that can confound sleep — logged before bed.',
+    id: 'evening', name: 'Evening load', short: 'Evening', icon: 'moon', when: 'evening',
+    blurb: 'Habits that can confound sleep.',
     fields: [
       { id: 'bedtime', label: 'Lights out', type: 'time', wrap: true, def: true },
-      { id: 'caffeine', label: 'Caffeine', type: 'int', unit: 'cups', stepper: true, max: 15, def: true },
-      { id: 'caffeineLast', label: 'Last caffeine', type: 'time', def: false },
-      { id: 'alcohol', label: 'Alcohol', type: 'int', unit: 'drinks', stepper: true, max: 15, def: true },
-      { id: 'workout', label: 'Workout', type: 'choice', options: ['None', 'Light', 'Hard'], def: true },
+      { id: 'workout', label: 'Workout', type: 'choice', options: ['None', 'Light', 'Moderate', 'Hard'], def: true },
+      { id: 'workoutEnd', label: 'Workout ended', type: 'time', wrap: true, def: true, showIf: (v) => v['evening.workout'] && v['evening.workout'] !== 'None' },
       { id: 'lastMeal', label: 'Last meal', type: 'time', wrap: true, def: true },
+      { id: 'mealSize', label: 'Meal size', type: 'choice', options: ['Light', 'Normal', 'Heavy'], def: true },
+      { id: 'caffeine', label: 'Caffeine today', type: 'int', unit: 'cups', stepper: true, max: 15, def: true },
+      { id: 'caffeineLast', label: 'Last caffeine', type: 'time', def: false, showIf: (v) => !(v['evening.caffeine'] === 0) },
+      { id: 'alcohol', label: 'Alcohol', type: 'int', unit: 'drinks', stepper: true, max: 15, def: true },
       { id: 'stress', label: 'Stress today', type: 'scale', min: 1, max: 5, ends: ['Calm', 'Very stressed'], def: true },
       { id: 'screens', label: 'Screens in the last hour', type: 'bool', def: false },
       { id: 'nap', label: 'Napped today', type: 'bool', def: false },
     ],
   },
   {
-    id: 'subjective', name: 'How you slept', short: 'Subjective', icon: 'smile', when: 'morning',
-    blurb: 'Your own rating, right after waking.',
+    id: 'room', name: 'Airway & room', short: 'Room', icon: 'wind', when: 'evening',
+    blurb: 'Breathing and bedroom conditions.',
     fields: [
-      { id: 'quality', label: 'Sleep quality', type: 'scale', min: 1, max: 10, ends: ['Terrible', 'Perfect'], better: 'up', def: true },
-      { id: 'energy', label: 'Morning energy', type: 'scale', min: 1, max: 10, ends: ['Wrecked', 'Fully charged'], better: 'up', def: true },
-      { id: 'latency', label: 'Time to fall asleep', type: 'int', unit: 'min', better: 'down', def: true },
-      { id: 'awakenings', label: 'Awakenings', type: 'int', stepper: true, max: 20, better: 'down', def: true },
-      { id: 'wake', label: 'Wake time', type: 'time', def: true },
-      { id: 'natural', label: 'Woke without alarm', type: 'bool', def: false },
+      { id: 'congestion', label: 'Nasal congestion before bed', type: 'scale', min: 0, max: 3, labels: ['Clear', 'Mild', 'Moderate', 'Blocked'], better: 'down', def: true },
+      { id: 'roomFeel', label: 'Room feel', type: 'choice', options: ['Cool', 'Normal', 'Warm'], def: true },
+      { id: 'window', label: 'Window', type: 'choice', options: ['Closed', 'Cracked', 'Open'], def: true },
+      { id: 'roomTemp', label: 'Room temperature', type: 'dec', unit: '°C', def: false },
     ],
   },
   {
-    id: 'h10', name: 'Polar H10', short: 'H10', icon: 'pulse', when: 'morning',
-    blurb: 'Chest-strap HRV (e.g. via Elite HRV, HRV4Training, Polar Sensor Logger).',
+    id: 'subjective', name: 'How you slept', short: 'Subjective', icon: 'smile', when: 'morning',
+    blurb: 'Your own rating, right after waking.',
     fields: [
-      { id: 'recorded', label: 'Recording saved', type: 'bool', def: true },
+      { id: 'wake', label: 'Wake time', type: 'time', def: true },
+      { id: 'wakeType', label: 'Woke by', type: 'choice', options: ['Alarm', 'Natural'], def: true },
+      { id: 'quality', label: 'Sleep quality', type: 'scale', min: 1, dyn: true, ends: ['Poor', 'Great'], better: 'up', def: true },
+      { id: 'energy', label: 'Alertness', hint: '30 min after waking', type: 'scale', min: 1, dyn: true, ends: ['Groggy', 'Sharp'], better: 'up', def: true },
+      { id: 'dryMouth', label: 'Dry mouth on waking', type: 'bool', better: 'down', def: false },
+      { id: 'latency', label: 'Time to fall asleep', type: 'int', unit: 'min', better: 'down', def: false },
+      { id: 'awakenings', label: 'Awakenings', type: 'int', stepper: true, max: 20, better: 'down', def: true },
+    ],
+  },
+  {
+    id: 'h10', name: 'Polar H10', short: 'H10', device: 'Polar H10', icon: 'pulse', when: 'morning',
+    blurb: 'Chest-strap RR/HRV (Polar Sensor Logger, Elite HRV, HRV4Training…).',
+    fields: [
       { id: 'rmssd', label: 'RMSSD', type: 'dec', unit: 'ms', better: 'up', def: true },
       { id: 'rhr', label: 'Resting HR', type: 'dec', unit: 'bpm', better: 'down', def: true },
       { id: 'sdnn', label: 'SDNN', type: 'dec', unit: 'ms', better: 'up', def: false },
@@ -77,12 +95,12 @@ const SOURCES = [
     ],
   },
   {
-    id: 'apple', name: 'Apple Health', short: 'Apple', icon: 'watch', when: 'morning',
+    id: 'apple', name: 'Apple Health', short: 'Apple', device: 'Apple Watch', icon: 'watch', when: 'morning',
     blurb: 'Apple Watch sleep stages & vitals from the Health app.',
     fields: [
       { id: 'score', label: 'Sleep Score', type: 'int', unit: 'pts', better: 'up', def: true },
       { id: 'asleep', label: 'Time asleep', type: 'duration', better: 'up', def: true },
-      { id: 'inBed', label: 'Time in bed', type: 'duration', def: false },
+      { id: 'inBed', label: 'Time in bed (Watch)', type: 'duration', def: false },
       { id: 'deep', label: 'Deep', type: 'duration', better: 'up', def: true },
       { id: 'rem', label: 'REM', type: 'duration', better: 'up', def: true },
       { id: 'core', label: 'Core', type: 'duration', def: false },
@@ -94,20 +112,46 @@ const SOURCES = [
       { id: 'spo2', label: 'Blood oxygen', type: 'dec', unit: '%', better: 'up', def: false },
     ],
   },
+  {
+    id: 'video', name: 'Time-lapse video', short: 'Video', device: 'Time-lapse video', icon: 'video', when: 'morning',
+    blurb: 'Phone recording of the night (mouth, position, disturbances).',
+    fields: [
+      { id: 'obs', label: 'What the video shows', type: 'text', placeholder: 'e.g. mouth open ~03:00, restless 04–05', def: true },
+      { id: 'file', label: 'File name', type: 'text', def: false },
+    ],
+  },
 ];
+const DEVICE_SOURCES = SOURCES.filter((s) => s.device);
 const NUMERIC = new Set(['scale', 'int', 'dec', 'duration', 'time']);
 const COND_MAX = 3;
 const SCHEMES = {
-  balanced: { name: 'Balanced random', desc: 'Random order inside every block of one night per condition (e.g. AB, BA, BA, AB…). Best design.' },
+  balanced: { name: 'Balanced random', desc: 'Random order inside every block of one night per condition (e.g. AB, BA, BA, AB…). Strongest design.' },
   alternate: { name: 'Alternating', desc: 'A, B, A, B… Simple and predictable.' },
-  blocks: { name: 'Blocks', desc: 'Several nights of each condition in a row (e.g. 7×A then 7×B).' },
+  blocks: { name: 'Blocks', desc: 'Several nights of each condition in a row (e.g. AA BB AA BB).' },
   manual: { name: 'Manual', desc: 'You pick the condition each night.' },
 };
+const DEFAULT_CHECKLIST = [
+  'Lights out within 30 min of target',
+  'Same duvet, room temperature & darkness',
+  'Polar H10 strap wet & snug, RR logging running',
+  'Apple Watch on wrist and charged',
+  'Phone on Do Not Disturb (recording time-lapse)',
+];
 
 const TEMPLATES = [
   { key: 'blank', name: 'Blank A/B', blurb: 'Two conditions, your rules.', conds: [['Baseline', 'Normal routine'], ['Intervention', '']], primary: 'subjective.quality' },
+  {
+    key: 'tape', name: 'Mouth tape', blurb: '8 nights, UU TT UU TT, with tape integrity.', conds: [['Untaped', 'Sleep as usual'], ['Taped', 'Mouth tape on at lights out']], primary: 'subjective.quality',
+    setup(e) {
+      Object.assign(e, { nights: 8, scheme: 'blocks', blockLen: 2, scaleMax: 5, targetBedtime: '23:00', goal: 'Mouth taping improves my sleep quality and overnight HRV and reduces dry mouth.' });
+      e.sources.video = true; e.fields['subjective.dryMouth'] = true;
+      e.custom = [
+        { id: 'tapeInt', label: 'Tape integrity', type: 'choice', options: ['100% sealed', 'Loosened', 'Came off'], when: 'morning', cond: 1 },
+        { id: 'tapeOff', label: 'Time tape came off', type: 'time', when: 'morning', cond: 1, showIf: { id: 'tapeInt', val: 'Came off' } },
+      ];
+    },
+  },
   { key: 'mag', name: 'Magnesium', blurb: 'Supplement vs. nothing.', conds: [['No supplement', 'Normal routine'], ['Magnesium', 'Magnesium glycinate ~300 mg, 1 h before bed']], primary: 'h10.rmssd' },
-  { key: 'tape', name: 'Mouth tape', blurb: 'Nasal breathing at night.', conds: [['No tape', 'Sleep as usual'], ['Mouth tape', 'Tape on at lights out']], primary: 'apple.score' },
   { key: 'screens', name: 'Screens off', blurb: 'Digital sunset 1 h before bed.', conds: [['Screens as usual', ''], ['No screens', 'All screens off 60 min before lights out']], primary: 'subjective.quality' },
 ];
 
@@ -123,10 +167,12 @@ const parseISO = (s) => { const [y, m, d] = s.split('-').map(Number); return new
 const addDays = (s, n) => { const d = parseISO(s); d.setDate(d.getDate() + n); return iso(d); };
 const diffDays = (a, b) => Math.round((parseISO(b) - parseISO(a)) / 864e5);
 const todayISO = () => iso(new Date());
+const nowISO = () => new Date().toISOString();
 const fmtDate = (s, o = { weekday: 'short', day: 'numeric', month: 'short' }) => parseISO(s).toLocaleDateString(undefined, o);
 const uid = () => Math.random().toString(36).slice(2, 10);
 const LETTERS = ['A', 'B', 'C'];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const slugify = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 32);
 
 function mulberry32(a) {
   return function () {
@@ -151,6 +197,11 @@ function parseNum(s) {
   return isFinite(n) ? n : null;
 }
 const round = (v, d = 1) => { const p = 10 ** d; return Math.round(v * p) / p; };
+function inBedMinutes(lightsOut, wake) {
+  const a = timeToMin(lightsOut), b = timeToMin(wake);
+  if (a == null || b == null) return null;
+  let d = b - a; if (d <= 0) d += 1440; return d;
+}
 
 /* =========================================================================
    Store
@@ -162,28 +213,30 @@ function load() {
     const raw = localStorage.getItem(KEY);
     if (raw) { const d = JSON.parse(raw); if (d && d.experiments) return d; }
   } catch (e) { console.warn(e); }
-  return { version: 1, activeId: null, experiments: [], entries: {} };
+  return { version: 2, activeId: null, experiments: [], entries: {}, deleted: {}, sync: null };
 }
 let saveTimer = null;
+function writeLocal() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); }
+  catch (e) { toast('Could not save — storage full?', 'x'); }
+}
 function save(now) {
   clearTimeout(saveTimer);
-  const doit = () => {
-    try { localStorage.setItem(KEY, JSON.stringify(S)); }
-    catch (e) { toast('Could not save — storage full?', 'x'); }
-  };
-  now ? doit() : (saveTimer = setTimeout(doit, 250));
+  now ? writeLocal() : (saveTimer = setTimeout(writeLocal, 250));
+  scheduleSync();
 }
-window.addEventListener('pagehide', () => save(true));
-document.addEventListener('visibilitychange', () => { if (document.hidden) save(true); });
+window.addEventListener('pagehide', () => { clearTimeout(saveTimer); writeLocal(); });
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
 const activeExp = () => S.experiments.find((e) => e.id === S.activeId) || S.experiments[0] || null;
 const entriesOf = (exp) => (S.entries[exp.id] ||= {});
 const entryOf = (exp, date) => { const all = entriesOf(exp); return (all[date] ||= { v: {} }); };
 const peekEntry = (exp, date) => (S.entries[exp.id] || {})[date];
+const touch = (exp) => { exp.updated = nowISO(); };
+const hasData = (e) => !!e && Object.values(e.v || {}).some(hasVal);
 
 function newExperiment(tpl = TEMPLATES[0]) {
-  return {
+  const e = {
     id: uid(),
     name: tpl.key === 'blank' ? 'My sleep experiment' : tpl.name,
     goal: '',
@@ -191,102 +244,160 @@ function newExperiment(tpl = TEMPLATES[0]) {
     nights: 14,
     conditions: tpl.conds.map(([label, desc]) => ({ label, desc })),
     scheme: 'balanced',
-    blockLen: 7,
+    blockLen: 2,
     seed: Math.floor(Math.random() * 2 ** 31),
-    sources: { evening: true, subjective: true, h10: true, apple: true },
+    targetBedtime: '',
+    scaleMax: 10,
+    sources: { evening: true, room: true, subjective: true, h10: true, apple: true, video: false },
     fields: {},
     custom: [],
+    checklist: DEFAULT_CHECKLIST.map((text) => ({ id: uid(), text })),
     primary: tpl.primary,
     overrides: {},
-    created: new Date().toISOString(),
+    skips: [],
+    created: nowISO(),
+    updated: nowISO(),
   };
+  tpl.setup && tpl.setup(e);
+  return e;
 }
+/* older saved experiments get the newer fields */
+function migrate(e) {
+  e.sources ||= {}; e.fields ||= {}; e.custom ||= []; e.overrides ||= {}; e.skips ||= [];
+  if (e.checklist == null) e.checklist = [];
+  if (e.scaleMax == null) e.scaleMax = 10;
+  if (e.targetBedtime == null) e.targetBedtime = '';
+  if (e.sources.room == null) e.sources.room = false;
+  if (e.sources.video == null) e.sources.video = false;
+  return e;
+}
+S.experiments.forEach(migrate);
+S.deleted ||= {};
 
-/* fields of an experiment, resolved */
+/* ---------- fields of an experiment ---------- */
+const CUSTOM_SRC = { id: 'custom', name: 'Custom', short: 'Custom', icon: 'sliders' };
+const DERIVED_SRC = { id: 'derived', name: 'Calculated', short: 'Calc', icon: 'bed' };
 function fieldOn(exp, src, f) { return !!exp.sources[src.id] && (exp.fields[`${src.id}.${f.id}`] ?? f.def); }
-function activeFields(exp, when) {
+function resolveF(exp, f) {
+  if (!f.dyn) return f;
+  const m = exp.scaleMax || 10;
+  return { ...f, max: m };
+}
+function customField(exp, c) {
+  const f = { id: c.id, label: c.label || 'Untitled', type: c.type, unit: c.unit || '', better: c.better || undefined, def: true, cond: c.cond ?? null };
+  if (c.type === 'scale') { f.min = 1; f.max = exp.scaleMax || 10; }
+  if (c.type === 'choice') f.options = (c.options || []).filter(Boolean);
+  if (c.showIf) f.showIf = (v) => v[`custom.${c.showIf.id}`] === c.showIf.val;
+  return f;
+}
+/* cond: when given, custom fields bound to another condition are dropped */
+function activeFields(exp, when, cond) {
   const out = [];
   for (const src of SOURCES) {
     if (when && src.when !== when) continue;
-    for (const f of src.fields) if (fieldOn(exp, src, f)) out.push({ key: `${src.id}.${f.id}`, src, f });
+    for (const f of src.fields) if (fieldOn(exp, src, f)) out.push({ key: `${src.id}.${f.id}`, src, f: resolveF(exp, f) });
   }
   for (const c of exp.custom || []) {
     if (when && c.when !== when) continue;
-    out.push({ key: `custom.${c.id}`, src: CUSTOM_SRC, f: customField(c) });
+    if (cond !== undefined && c.cond != null && c.cond !== cond) continue;
+    if (c.type === 'choice' && !(c.options || []).filter(Boolean).length) continue;
+    out.push({ key: `custom.${c.id}`, src: { ...CUSTOM_SRC, when: c.when }, f: customField(exp, c) });
   }
   return out;
 }
-const CUSTOM_SRC = { id: 'custom', name: 'Custom', short: 'Custom', icon: 'sliders' };
-function customField(c) {
-  const f = { id: c.id, label: c.label || 'Untitled', type: c.type, unit: c.unit || '', better: c.better || undefined, def: true };
-  if (c.type === 'scale') { f.min = 1; f.max = 10; }
-  return f;
+const fieldWhen = (fd) => fd.src.when || 'morning';
+function derivedFields(exp) {
+  const on = new Set(activeFields(exp).map((x) => x.key));
+  const out = [];
+  if (on.has('evening.bedtime') && on.has('subjective.wake')) {
+    out.push({ key: 'derived.tib', src: DERIVED_SRC, f: { id: 'tib', label: 'Time in bed', type: 'duration', hint: 'lights out → wake' }, compute: (v) => inBedMinutes(v['evening.bedtime'], v['subjective.wake']) });
+  }
+  if (exp.targetBedtime && on.has('evening.bedtime')) {
+    out.push({
+      key: 'derived.bedDev', src: DERIVED_SRC, f: { id: 'bedDev', label: 'Lights out vs. target', type: 'int', unit: 'min', signed: true },
+      compute: (v) => { const b = timeToMin(v['evening.bedtime']); if (b == null) return null; let d = b - timeToMin(exp.targetBedtime); if (d > 720) d -= 1440; if (d < -720) d += 1440; return d; },
+    });
+  }
+  return out;
 }
 function findField(exp, key) {
-  const [sid, fid] = key.split('.');
-  if (sid === 'custom') { const c = (exp.custom || []).find((x) => x.id === fid); return c ? { key, src: CUSTOM_SRC, f: customField(c) } : null; }
-  const src = SOURCES.find((s) => s.id === sid); const f = src && src.fields.find((x) => x.id === fid);
-  return f ? { key, src, f } : null;
+  if (key.startsWith('derived.')) return derivedFields(exp).find((x) => x.key === key) || null;
+  return activeFields(exp).find((x) => x.key === key) || null;
 }
+const applies = (fd, v, cond) => (!fd.f.showIf || fd.f.showIf(v || {})) && (fd.f.cond == null || fd.f.cond === cond);
 
-/* schedule */
+/* ---------- schedule ---------- */
 function schedule(exp) {
   const k = exp.conditions.length; const rnd = mulberry32(exp.seed || 1);
-  let block = []; const out = [];
+  const skips = new Set(exp.skips || []);
+  let block = []; const out = []; let date = exp.start;
   for (let i = 0; i < exp.nights; i++) {
+    while (skips.has(date)) date = addDays(date, 1);
     let c = null;
     if (exp.scheme === 'alternate') c = i % k;
     else if (exp.scheme === 'balanced') { if (!block.length) block = shuffle([...Array(k).keys()], rnd); c = block.shift(); }
-    else if (exp.scheme === 'blocks') c = Math.floor(i / Math.max(1, exp.blockLen || 7)) % k;
-    const date = addDays(exp.start, i);
+    else if (exp.scheme === 'blocks') c = Math.floor(i / Math.max(1, exp.blockLen || 2)) % k;
     const ov = exp.overrides?.[date];
     const cond = ov != null && ov < k ? ov : c;
     out.push({ i, date, cond, planned: c, overridden: ov != null && ov !== c });
+    date = addDays(date, 1);
   }
   return out;
 }
-const condOn = (exp, date) => { const s = schedule(exp).find((x) => x.date === date); return s ? s.cond : null; };
+const lastDate = (exp) => { const s = schedule(exp); return s.length ? s[s.length - 1].date : exp.start; };
+const nightOf = (exp, date) => schedule(exp).find((x) => x.date === date) || null;
+const condOn = (exp, date) => nightOf(exp, date)?.cond ?? null;
 
-/* which night is "tonight" / "last night" (a night is named by the evening you go to bed) */
+/* which night is "tonight" / "last night" — a night is named by the evening you go to bed */
 function nightRefs() {
   const now = new Date(); const t = todayISO();
   const tonight = now.getHours() < 5 ? addDays(t, -1) : t;
   return { tonight, lastNight: addDays(tonight, -1), isMorning: now.getHours() >= 5 && now.getHours() < 15 };
 }
-
+const hasVal = (v) => v !== undefined && v !== null && v !== '';
 function completeness(exp, date, when) {
-  const fs = activeFields(exp, when).filter((x) => x.f.type !== 'text' && x.f.type !== 'bool');
-  const e = peekEntry(exp, date);
+  const e = peekEntry(exp, date); const v = e?.v || {}; const cond = condOn(exp, date);
+  const fs = activeFields(exp, when, cond).filter((x) => x.f.type !== 'text' && x.f.type !== 'bool' && applies(x, v, cond));
   if (!fs.length) return { done: 0, total: 0, pct: 1 };
-  const done = e ? fs.filter((x) => hasVal(e.v[x.key])).length : 0;
+  const done = fs.filter((x) => hasVal(v[x.key])).length;
   return { done, total: fs.length, pct: done / fs.length };
 }
-const hasVal = (v) => v !== undefined && v !== null && v !== '';
+function checklistState(exp, date) {
+  const v = peekEntry(exp, date)?.v || {}; const items = exp.checklist || [];
+  return { done: items.filter((c) => v[`check.${c.id}`]).length, total: items.length };
+}
 
-/* value helpers */
+/* ---------- values ---------- */
 function numVal(f, v) {
   if (!hasVal(v)) return null;
   if (f.type === 'time') { let m = timeToMin(v); if (f.wrap && m < 12 * 60) m += 1440; return m; }
   if (f.type === 'bool') return v ? 1 : 0;
   return typeof v === 'number' ? v : parseNum(v);
 }
+const valueOf = (fd, vals) => fd.compute ? fd.compute(vals || {}) : numVal(fd.f, (vals || {})[fd.key]);
 function fmtVal(f, v, withUnit = true) {
   if (v == null || v === '' || (typeof v === 'number' && isNaN(v))) return '–';
   switch (f.type) {
     case 'duration': return fmtDur(v);
     case 'time': return typeof v === 'number' ? minToTime(v) : v;
     case 'scale': return `${round(v, 1)}${withUnit ? `<small>/${f.max}</small>` : ''}`;
-    case 'bool': return v ? 'Yes' : 'No';
+    case 'bool': return typeof v === 'number' && v !== 0 && v !== 1 ? `${Math.round(v * 100)}%` : v ? 'Yes' : 'No';
     case 'int': case 'dec': {
-      const s = (f.signed && v > 0 ? '+' : '') + round(v, f.type === 'int' ? 1 : 1);
+      const s = (f.signed && v > 0 ? '+' : '') + round(v, 1);
       return withUnit && f.unit ? `${s}<small>${esc(f.unit)}</small>` : s;
     }
     default: return esc(v);
   }
 }
 const plain = (h) => String(h).replace(/<small>/g, ' ').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+const fmtDiff = (fd, d) => {
+  const sign = d >= 0 ? '+' : '−';
+  if (fd.f.type === 'duration' || fd.f.type === 'time') return `${sign}${fmtDur(Math.abs(d))}`;
+  if (fd.f.type === 'bool') return `${sign}${Math.round(Math.abs(d) * 100)} pts`;
+  return `${sign}${round(Math.abs(d), 1)}${fd.f.unit ? ' ' + fd.f.unit : ''}`;
+};
 
-/* stats */
+/* ---------- stats ---------- */
 function stats(arr) {
   const n = arr.length; if (!n) return { n: 0, mean: null, sd: null };
   const mean = arr.reduce((a, b) => a + b, 0) / n;
@@ -294,7 +405,7 @@ function stats(arr) {
   return { n, mean, sd };
 }
 function cohensD(a, b) {
-  if (a.n < 2 || b.n < 2) return null;
+  if (a.n < 2 || b.n < 2 || a.sd == null || b.sd == null) return null;
   const sp = Math.sqrt(((a.n - 1) * a.sd ** 2 + (b.n - 1) * b.sd ** 2) / (a.n + b.n - 2));
   return sp > 0 ? (b.mean - a.mean) / sp : null;
 }
@@ -303,30 +414,99 @@ function metricSeries(exp, fd) {
   const groups = Array.from({ length: k }, () => []); const points = [];
   for (const s of sch) {
     const e = peekEntry(exp, s.date); if (!e || s.cond == null) continue;
-    const v = numVal(fd.f, e.v[fd.key]); if (v == null) continue;
+    const v = valueOf(fd, e.v); if (v == null) continue;
     groups[s.cond].push(v); points.push({ i: s.i, date: s.date, cond: s.cond, v });
   }
   return { groups: groups.map(stats), raw: groups, points };
 }
 
 /* =========================================================================
+   Cloud sync (Cloudflare KV via /api/sync/<code>)
+   ========================================================================= */
+let syncTimer = null, syncing = false, syncState = S.sync?.key ? 'idle' : 'off';
+function newSyncCode() {
+  const b = crypto.getRandomValues(new Uint8Array(18));
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function setSyncState(s) {
+  syncState = s;
+  $$('.sync-dot').forEach((el) => { el.className = `sync-dot ${s}`; });
+  const st = $('#sync-status'); if (st) st.textContent = syncLabel();
+}
+function syncLabel() {
+  if (!S.sync?.key) return 'Off';
+  if (syncState === 'busy') return 'Syncing…';
+  if (syncState === 'error') return 'Offline — will retry';
+  return S.sync.last ? `Synced ${ago(S.sync.last)}` : 'Not synced yet';
+}
+function ago(isoStr) {
+  const s = (Date.now() - new Date(isoStr)) / 1000;
+  if (s < 60) return 'just now'; if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`; return new Date(isoStr).toLocaleDateString();
+}
+function scheduleSync() { if (!S.sync?.key) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(), 3500); }
+const newer = (a, b) => (a?.updated || '') > (b?.updated || '');
+function mergeRemote(remote) {
+  let changed = false;
+  for (const [id, ts] of Object.entries(remote.deleted || {})) if (!S.deleted[id] || S.deleted[id] < ts) { S.deleted[id] = ts; changed = true; }
+  for (const re of remote.experiments || []) {
+    if (S.deleted[re.id] && S.deleted[re.id] >= (re.updated || '')) continue;
+    if (draft && draft.id === re.id) continue;
+    const i = S.experiments.findIndex((x) => x.id === re.id);
+    if (i < 0) { S.experiments.push(migrate(re)); changed = true; }
+    else if (newer(re, S.experiments[i])) { S.experiments[i] = migrate(re); changed = true; }
+  }
+  const before = S.experiments.length;
+  S.experiments = S.experiments.filter((e) => !(S.deleted[e.id] && S.deleted[e.id] >= (e.updated || '')));
+  if (S.experiments.length !== before) changed = true;
+  for (const id of Object.keys(S.deleted)) if (S.entries[id] && !S.experiments.some((e) => e.id === id)) delete S.entries[id];
+  for (const [expId, dates] of Object.entries(remote.entries || {})) {
+    if (!S.experiments.some((e) => e.id === expId)) continue;
+    const local = (S.entries[expId] ||= {});
+    for (const [date, re] of Object.entries(dates)) {
+      if (editing && editing.expId === expId && editing.date === date) continue;
+      if (!local[date] || newer(re, local[date])) { local[date] = re; changed = true; }
+    }
+  }
+  if (!S.experiments.some((e) => e.id === S.activeId)) S.activeId = S.experiments[0]?.id || null;
+  return changed;
+}
+async function syncNow(manual) {
+  if (!S.sync?.key || syncing) return;
+  syncing = true; clearTimeout(syncTimer); setSyncState('busy');
+  try {
+    const url = `api/sync/${encodeURIComponent(S.sync.key)}`;
+    const r = await fetch(url, { cache: 'no-store' });
+    if (!r.ok) throw new Error(`GET ${r.status}`);
+    const remote = await r.json();
+    const changed = remote && remote.experiments ? mergeRemote(remote) : false;
+    const body = JSON.stringify({ v: 2, at: nowISO(), experiments: S.experiments, entries: S.entries, deleted: S.deleted });
+    const p = await fetch(url, { method: 'PUT', body, headers: { 'content-type': 'application/json' } });
+    if (!p.ok) throw new Error(`PUT ${p.status}`);
+    S.sync.last = nowISO(); writeLocal(); setSyncState('ok');
+    if (changed) { if (!sheetStack.length) render(); else refreshExperimentsSheet(); }
+    if (manual) toast(changed ? 'Synced — new data pulled' : 'Synced');
+  } catch (e) {
+    console.warn('sync', e); setSyncState('error');
+    if (manual) toast('Sync failed — offline?', 'x');
+  } finally { syncing = false; }
+}
+
+/* =========================================================================
    UI plumbing
    ========================================================================= */
 let tab = 'today';
-const TABS = [
-  ['today', 'Today', 'moon'], ['nights', 'Nights', 'list'], ['insights', 'Insights', 'chart'], ['export', 'Export', 'share'],
-];
+const TABS = [['today', 'Today', 'moon'], ['nights', 'Nights', 'list'], ['insights', 'Insights', 'chart'], ['export', 'Export', 'share']];
 
 function render() {
   const exp = activeExp();
-  const app = $('#app');
   let html;
   if (!exp) html = viewWelcome();
   else if (tab === 'nights') html = viewNights(exp);
   else if (tab === 'insights') html = viewInsights(exp);
   else if (tab === 'export') html = viewExport(exp);
   else html = viewToday(exp);
-  app.innerHTML = `<div class="view">${html}</div>`;
+  $('#app').innerHTML = `<div class="view">${html}</div>`;
   const tb = $('#tabbar');
   tb.classList.toggle('hidden', !exp);
   tb.innerHTML = `<div class="inner">${TABS.map(([id, label, ic]) => `<button data-tab="${id}" class="${tab === id ? 'on' : ''}" aria-current="${tab === id}">${icon(ic)}<span>${label}</span></button>`).join('')}</div>`;
@@ -336,13 +516,27 @@ function render() {
 let toastTimer;
 function toast(msg, ic = 'check') {
   const t = $('#toast'); t.innerHTML = `${icon(ic)}<span>${esc(msg)}</span>`; t.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1900);
+}
+function confirmDialog({ title, text = '', ok = 'Delete', danger = true }) {
+  return new Promise((resolve) => {
+    const el = document.createElement('div'); el.className = 'dialog-wrap';
+    el.innerHTML = `<div class="dialog" role="alertdialog" aria-modal="true"><h3>${esc(title)}</h3>${text ? `<p>${esc(text)}</p>` : ''}
+      <div class="btn-grid"><button class="btn" data-d="0">Cancel</button><button class="btn ${danger ? 'danger-fill' : 'primary'}" data-d="1">${esc(ok)}</button></div></div>`;
+    document.body.appendChild(el);
+    requestAnimationFrame(() => el.classList.add('open'));
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-d]'); if (!b && e.target !== el) return;
+      e.stopPropagation(); el.classList.remove('open'); setTimeout(() => el.remove(), 200);
+      resolve(!!b && b.dataset.d === '1');
+    });
+  });
 }
 
-function topBar(eyebrow, title, right = '') {
-  return `<header class="top"><div class="grow"><p class="eyebrow">${esc(eyebrow)}</p><h1>${esc(title)}</h1></div>${right}</header>`;
+function topBar(exp, title) {
+  const right = `<button class="icon-btn" data-action="experiments" aria-label="Experiments & settings">${icon('gear')}${S.sync?.key ? `<span class="sync-dot ${syncState}"></span>` : ''}</button>`;
+  return `<header class="top"><div class="grow"><p class="eyebrow">${esc(exp.name)}</p><h1>${esc(title)}</h1></div>${right}</header>`;
 }
-const gearBtn = () => `<button class="icon-btn" data-action="experiments" aria-label="Experiments & settings">${icon('gear')}</button>`;
 const badge = (c, size = '') => c == null ? `<span class="badge none ${size}">?</span>` : `<span class="badge c${c} ${size}">${LETTERS[c]}</span>`;
 const condName = (exp, c) => c == null ? 'Not set' : exp.conditions[c]?.label || LETTERS[c];
 
@@ -351,7 +545,7 @@ const condName = (exp, c) => c == null ? 'Not set' : exp.conditions[c]?.label ||
    ========================================================================= */
 function viewWelcome() {
   return `
-  <div class="empty-state" style="padding-top:12vh">
+  <div class="empty-state" style="padding-top:10vh">
     <div class="big-ico">${icon('flask')}</div>
     <h2>Sleep A/B Logger</h2>
     <p>Test what actually improves your sleep. Pick a setup, log each night in seconds, then export everything for an AI to analyse.</p>
@@ -360,20 +554,21 @@ function viewWelcome() {
   <div class="tpl-grid">
     ${TEMPLATES.map((t) => `<button class="tpl" data-action="new-exp" data-tpl="${t.key}"><b>${esc(t.name)}</b><span>${esc(t.blurb)}</span></button>`).join('')}
   </div>
-  <p class="faint small" style="text-align:center;margin-top:22px">Everything is stored on this device only.<br/>Have a backup? <button class="link" data-action="import">Import it</button></p>`;
+  <p class="faint small" style="text-align:center;margin-top:22px">Stored on this device; optional cloud sync.<br/>Using it on another device? <button class="link" data-action="link-device">Enter sync code</button> · <button class="link" data-action="import">Restore backup</button></p>`;
 }
 
 function viewToday(exp) {
   const sch = schedule(exp);
   const { tonight, lastNight, isMorning } = nightRefs();
-  const first = exp.start, last = addDays(exp.start, exp.nights - 1);
-  const loggedCount = sch.filter((s) => completeness(exp, s.date, 'morning').done > 0).length;
+  const first = sch[0]?.date || exp.start, last = lastDate(exp);
+  const loggedCount = sch.filter((s) => hasData(peekEntry(exp, s.date))).length;
+  const target = exp.targetBedtime ? `<span class="chip" style="margin-top:12px">${icon('moon', 'i sm')} Lights out by ${esc(exp.targetBedtime)}</span>` : '';
   let hero;
 
   if (tonight < first) {
     const days = diffDays(tonight, first); const c0 = sch[0]?.cond;
     hero = `
-    <div class="card hero" style="--glow:rgba(154,168,255,.25)">
+    <div class="card hero">
       <div class="hero-main">
         ${ringSVG(0, `<b>${days}</b><span>${days === 1 ? 'day' : 'days'} to go</span>`)}
         <div class="grow">
@@ -387,59 +582,68 @@ function viewToday(exp) {
     hero = `
     <div class="card hero" style="--glow:rgba(79,209,139,.22)">
       <div class="hero-main">
-        ${ringSVG(1, `<b>${loggedCount}</b><span>of ${exp.nights}</span>`)}
+        ${ringSVG(loggedCount / exp.nights, `<b>${loggedCount}</b><span>of ${exp.nights}</span>`)}
         <div class="grow">
           <h2>Experiment complete</h2>
           <p class="cond-title">Time to analyse</p>
-          <p class="cond-desc">Export your log together with your H10 and Apple Health data.</p>
+          <p class="cond-desc">Export your log together with your H10, Apple Health and video files.</p>
         </div>
       </div>
       <div class="btn-grid" style="margin-top:16px">
-        <button class="btn" data-tab="insights">${icon('chart')} Insights</button>
+        <button class="btn" data-action="add-night">${icon('plus')} Extra night</button>
         <button class="btn primary" data-tab="export">${icon('share')} Export</button>
       </div>
     </div>`;
   } else {
-    const idx = diffDays(first, tonight); const s = sch[idx]; const c = s.cond;
-    const glow = c == null ? 'rgba(154,168,255,.25)' : ['rgba(51,140,237,.35)', 'rgba(231,102,36,.32)', 'rgba(0,168,136,.32)'][c];
-    hero = `
-    <div class="card hero" style="--glow:${glow}">
-      <div class="hero-main">
-        ${ringSVG((idx + 1) / exp.nights, `<b>${idx + 1}</b><span>of ${exp.nights}</span>`)}
-        <div class="grow">
-          <h2>Tonight · ${esc(fmtDate(tonight, { weekday: 'long' }))}</h2>
-          <div class="row" style="gap:10px">${badge(c, 'lg')}<p class="cond-title grow">${esc(condName(exp, c))}</p></div>
-          ${c != null && exp.conditions[c].desc ? `<p class="cond-desc">${esc(exp.conditions[c].desc)}</p>` : ''}
-          ${c == null ? `<p class="cond-desc">Manual schedule — choose tonight's condition.</p>` : ''}
+    const s = sch.find((x) => x.date === tonight);
+    if (!s) {
+      hero = `<div class="card hero"><div class="hero-main">${ringSVG(0, `<b>–</b><span>skipped</span>`)}
+        <div class="grow"><h2>Tonight · ${esc(fmtDate(tonight, { weekday: 'long' }))}</h2><p class="cond-title">Night skipped</p><p class="cond-desc">The schedule continues tomorrow.</p></div></div>
+        <button class="btn sm" style="margin-top:14px" data-action="unskip" data-date="${tonight}">${icon('history')} Undo skip</button></div>`;
+    } else {
+      const c = s.cond;
+      const glow = c == null ? 'rgba(154,168,255,.25)' : ['rgba(51,140,237,.35)', 'rgba(231,102,36,.32)', 'rgba(0,168,136,.32)'][c];
+      hero = `
+      <div class="card hero" style="--glow:${glow}">
+        <div class="hero-main">
+          ${ringSVG((s.i + 1) / exp.nights, `<b>${s.i + 1}</b><span>of ${exp.nights}</span>`)}
+          <div class="grow">
+            <h2>Tonight · ${esc(fmtDate(tonight, { weekday: 'long' }))}</h2>
+            <div class="row" style="gap:10px">${badge(c, 'lg')}<p class="cond-title grow">${esc(condName(exp, c))}</p></div>
+            ${c != null && exp.conditions[c].desc ? `<p class="cond-desc">${esc(exp.conditions[c].desc)}</p>` : ''}
+            ${c == null ? `<p class="cond-desc">Manual schedule — choose tonight's condition.</p>` : ''}
+          </div>
         </div>
-      </div>
-      ${c == null ? `<div class="seg" style="margin-top:16px">${exp.conditions.map((x, i) => `<button class="c${i}" data-action="set-cond" data-date="${tonight}" data-c="${i}">${LETTERS[i]} · ${esc(x.label)}</button>`).join('')}</div>` : ''}
-    </div>`;
+        ${target}
+        ${c == null ? `<div class="seg" style="margin-top:16px">${exp.conditions.map((x, i) => `<button class="c${i}" data-action="set-cond" data-date="${tonight}" data-c="${i}">${LETTERS[i]} · ${esc(x.label)}</button>`).join('')}</div>` : ''}
+      </div>`;
+    }
   }
 
-  const inRange = (d) => d >= first && d <= last;
+  const inSched = (d) => sch.some((x) => x.date === d);
   const tasks = [];
-  const hasFields = (w) => completeness(exp, tonight, w).total > 0;
-  if (inRange(lastNight) && hasFields('morning')) tasks.push(taskCard(exp, lastNight, 'morning', 'Morning check-in', `Last night · ${condName(exp, condOn(exp, lastNight))}`));
-  if (inRange(tonight) && hasFields('evening')) tasks.push(taskCard(exp, tonight, 'evening', 'Evening check-in', `Before bed · ${fmtDate(tonight, { weekday: 'long' })}`));
+  if (inSched(lastNight) && completeness(exp, lastNight, 'morning').total) tasks.push(taskCard(exp, lastNight, 'morning', 'Morning check-in', `Last night · ${condName(exp, condOn(exp, lastNight))}`));
+  if (inSched(tonight)) {
+    const cl = checklistState(exp, tonight); const cm = completeness(exp, tonight, 'evening');
+    if (cm.total || cl.total) tasks.push(taskCard(exp, tonight, 'evening', 'Evening check-in', `Before bed${cl.total ? ` · checklist ${cl.done}/${cl.total}` : ''}`));
+  }
   if (!isMorning) tasks.reverse();
 
   const strip = `<div class="strip" role="list">${sch.map((s) => {
-    const cm = completeness(exp, s.date, 'morning'); const ce = completeness(exp, s.date, 'evening');
-    const any = cm.done + ce.done; const full = cm.pct === 1;
+    const cm = completeness(exp, s.date, 'morning'); const any = hasData(peekEntry(exp, s.date));
     return `<button role="listitem" class="night ${s.date === tonight ? 'today' : ''} ${s.date > tonight ? 'future' : ''}" data-action="open-night" data-date="${s.date}" aria-label="Night ${s.i + 1}, ${esc(fmtDate(s.date))}, condition ${s.cond == null ? 'not set' : LETTERS[s.cond]}">
       <span class="d">${esc(fmtDate(s.date, { weekday: 'short' }).slice(0, 2))}</span>
       ${badge(s.cond, 'sm')}
       <span class="n num">${parseISO(s.date).getDate()}</span>
-      <span class="dot ${full ? 'ok' : any ? 'part' : ''}"></span>
+      <span class="dot ${cm.total && cm.pct === 1 ? 'ok' : any ? 'part' : ''}"></span>
     </button>`;
   }).join('')}</div>`;
 
   return `
-    ${topBar(exp.name, tonight > last ? 'Done' : tonight < first ? 'Get ready' : isMorning ? 'Good morning' : 'Tonight', gearBtn())}
+    ${topBar(exp, tonight > last ? 'Done' : tonight < first ? 'Get ready' : isMorning ? 'Good morning' : 'Tonight')}
     ${hero}
     ${tasks.join('')}
-    <p class="section-title">Schedule</p>
+    <div class="row between" style="margin:26px 4px 10px"><p class="section-title" style="margin:0">Schedule · ${loggedCount}/${exp.nights} logged</p></div>
     ${strip}
     <div class="legend" style="margin:2px 4px 0">
       ${exp.conditions.map((c, i) => `<span>${badge(i, 'sm')} ${esc(c.label)}</span>`).join('')}
@@ -457,15 +661,17 @@ function miniRing(p) {
   return `<svg class="mini-ring" viewBox="0 0 26 26"><circle class="track" cx="13" cy="13" r="${r}" stroke-width="3.5" fill="none"/>
   ${p > 0 ? `<circle class="bar" cx="13" cy="13" r="${r}" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - p)}" style="stroke:${p < 1 ? 'var(--warn)' : 'var(--good)'}"/>` : ''}</svg>`;
 }
-
 function taskCard(exp, date, when, title, sub) {
-  const c = completeness(exp, date, when); const done = c.total && c.done === c.total;
-  return `<button class="card task pressable ${done ? 'done' : ''}" data-action="open-night" data-date="${date}" data-focus="${when}">
-    <span class="ico">${icon(done ? 'check' : when === 'morning' ? 'sunrise' : 'moon')}</span>
+  const c = completeness(exp, date, when);
+  const cl = when === 'evening' ? checklistState(exp, date) : { done: 0, total: 0 };
+  const done = c.done + cl.done, total = c.total + cl.total;
+  const fin = total && done === total;
+  return `<button class="card task pressable ${fin ? 'done' : ''}" data-action="open-night" data-date="${date}" data-focus="${when}">
+    <span class="ico">${icon(fin ? 'check' : when === 'morning' ? 'sunrise' : 'moon')}</span>
     <span class="grow">
       <h3>${esc(title)}</h3>
-      <p>${esc(sub)} · ${c.done}/${c.total}</p>
-      <div class="progress"><i style="width:${Math.round(c.pct * 100)}%"></i></div>
+      <p>${esc(sub)}</p>
+      <div class="progress"><i style="width:${total ? Math.round((done / total) * 100) : 0}%"></i></div>
     </span>
     <span class="chev">${icon('chev')}</span>
   </button>`;
@@ -475,22 +681,33 @@ let nightFilter = 'all';
 function viewNights(exp) {
   const sch = schedule(exp); const { tonight } = nightRefs();
   const prim = exp.primary && findField(exp, exp.primary);
+  const qual = findField(exp, 'subjective.quality');
   const list = sch.filter((s) => nightFilter === 'all' || String(s.cond) === nightFilter);
   const shown = list.filter((s) => s.date <= tonight).reverse();
   const upcoming = list.filter((s) => s.date > tonight);
   const row = (s) => {
-    const e = peekEntry(exp, s.date);
+    const e = peekEntry(exp, s.date); const v = e?.v || {};
     const cm = completeness(exp, s.date, 'morning'), ce = completeness(exp, s.date, 'evening');
     const p = (cm.done + ce.done) / Math.max(1, cm.total + ce.total);
-    const pv = prim && e ? numVal(prim.f, e.v[prim.key]) : null;
+    const pv = prim && e ? valueOf(prim, v) : null;
+    const bits = [];
+    if (v['evening.bedtime'] || v['subjective.wake']) bits.push(`${v['evening.bedtime'] || '–'} → ${v['subjective.wake'] || '–'}`);
+    const tib = inBedMinutes(v['evening.bedtime'], v['subjective.wake']); if (tib) bits.push(fmtDur(tib));
+    if (qual && hasVal(v['subjective.quality']) && prim?.key !== 'subjective.quality') bits.push(`Q ${v['subjective.quality']}/${qual.f.max}`);
+    if (v.adherence && v.adherence !== 'Yes') bits.push(`adherence: ${v.adherence}`);
+    for (const c of exp.custom || []) if (c.type === 'choice' && hasVal(v[`custom.${c.id}`])) bits.push(v[`custom.${c.id}`]);
     return `<button class="list-row" data-action="open-night" data-date="${s.date}">
       ${badge(s.cond)}
-      <div class="grow"><div class="t">${esc(fmtDate(s.date))}</div><div class="s">Night ${s.i + 1} · ${esc(condName(exp, s.cond))}${s.overridden ? ' (changed)' : ''}${e?.v?.adherence && e.v.adherence !== 'Yes' ? ` · adherence: ${esc(e.v.adherence)}` : ''}</div></div>
+      <div class="grow">
+        <div class="t">${esc(fmtDate(s.date))}</div>
+        <div class="s">Night ${s.i + 1} · ${esc(condName(exp, s.cond))}${s.overridden ? ' (changed)' : ''}</div>
+        ${bits.length ? `<div class="s faint">${esc(bits.join(' · '))}</div>` : ''}
+        ${v.notes ? `<div class="s note">“${esc(v.notes.length > 90 ? v.notes.slice(0, 90) + '…' : v.notes)}”</div>` : ''}
+      </div>
       ${prim ? `<div class="v">${pv == null ? '<span class="faint">–</span>' : fmtVal(prim.f, pv)}<span class="cap">${esc(prim.f.label)}</span></div>` : ''}
       ${miniRing(p)}
     </button>`;
   };
-  // group past nights by week
   let html = '', curWeek = null, buf = [];
   const flush = () => { if (buf.length) html += `<div class="week-label">${esc(curWeek)}</div><div class="list">${buf.join('')}</div>`; buf = []; };
   for (const s of shown) {
@@ -500,42 +717,46 @@ function viewNights(exp) {
   }
   flush();
   return `
-    ${topBar(exp.name, 'Nights', gearBtn())}
+    ${topBar(exp, 'Nights')}
     <div class="filters">
       <button class="${nightFilter === 'all' ? 'on' : ''}" data-action="filter" data-f="all">All</button>
       ${exp.conditions.map((c, i) => `<button class="${nightFilter === String(i) ? 'on' : ''}" data-action="filter" data-f="${i}">${badge(i, 'sm')} ${esc(c.label)}</button>`).join('')}
     </div>
-    ${html || `<div class="empty-state"><div class="big-ico">${icon('moon')}</div><h2>No nights yet</h2><p>Your first night is ${esc(fmtDate(exp.start, { weekday: 'long', day: 'numeric', month: 'long' }))}.</p></div>`}
-    ${upcoming.length ? `<div class="week-label">Upcoming</div><div class="list">${upcoming.slice(0, 14).map(row).join('')}</div>${upcoming.length > 14 ? `<p class="faint small" style="text-align:center">+ ${upcoming.length - 14} more</p>` : ''}` : ''}`;
+    ${html || `<div class="empty-state"><div class="big-ico">${icon('moon')}</div><h2>No nights yet</h2><p>Your first night is ${esc(fmtDate(sch[0]?.date || exp.start, { weekday: 'long', day: 'numeric', month: 'long' }))}.</p></div>`}
+    ${upcoming.length ? `<div class="week-label">Upcoming</div><div class="list">${upcoming.slice(0, 14).map(row).join('')}</div>${upcoming.length > 14 ? `<p class="faint small" style="text-align:center">+ ${upcoming.length - 14} more</p>` : ''}` : ''}
+    <button class="btn block ghost" style="margin-top:4px" data-action="add-night">${icon('plus')} Add an extra night</button>`;
 }
 
 /* ---------- insights ---------- */
 function viewInsights(exp) {
   const k = exp.conditions.length;
-  const metrics = activeFields(exp, 'morning').filter((x) => NUMERIC.has(x.f.type));
+  const morning = activeFields(exp, 'morning');
+  const metrics = [...morning.filter((x) => NUMERIC.has(x.f.type)), ...derivedFields(exp)];
   if (exp.primary) { const i = metrics.findIndex((m) => m.key === exp.primary); if (i > 0) metrics.unshift(metrics.splice(i, 1)[0]); }
+  const bools = morning.filter((x) => x.f.type === 'bool');
   const sch = schedule(exp);
   const logged = Array.from({ length: k }, () => 0);
-  for (const s of sch) if (s.cond != null && completeness(exp, s.date, 'morning').done > 0) logged[s.cond]++;
+  for (const s of sch) if (s.cond != null && hasData(peekEntry(exp, s.date))) logged[s.cond]++;
   const total = logged.reduce((a, b) => a + b, 0);
 
   if (!total) {
-    return `${topBar(exp.name, 'Insights', gearBtn())}
+    return `${topBar(exp, 'Insights')}
     <div class="card empty-state"><div class="big-ico">${icon('chart')}</div><h2>Nothing to compare yet</h2><p>Log a few mornings in each condition and your comparisons appear here.</p></div>`;
   }
-
   const prim = metrics[0];
-  const primaryCard = prim ? metricCard(exp, prim, true) : '';
-  const rest = metrics.slice(1).map((m) => metricCard(exp, m, false)).join('');
-
+  const hasPts = (fd) => metricSeries(exp, fd).points.length > 0;
+  const rest = metrics.slice(1).filter(hasPts), empty = metrics.slice(1).filter((m) => !hasPts(m));
+  const bWith = bools.filter(hasPts);
   return `
-    ${topBar(exp.name, 'Insights', gearBtn())}
+    ${topBar(exp, 'Insights')}
     <div class="kpis" style="--k:${k}">
       ${exp.conditions.map((c, i) => `<div class="kpi"><div class="lab">${badge(i, 'sm')} ${esc(c.label)}</div><div class="big">${logged[i]}<small>nights</small></div></div>`).join('')}
     </div>
     <p class="faint small" style="margin:4px 4px 0">Descriptive only — with few nights, differences are often noise. Export for a proper analysis.</p>
-    ${prim ? `<p class="section-title">Primary outcome</p>${primaryCard}` : ''}
-    ${rest ? `<p class="section-title">All metrics</p>${rest}` : ''}
+    ${prim ? `<p class="section-title">Primary outcome</p>${metricCard(exp, prim, true)}` : ''}
+    ${bWith.length ? `<p class="section-title">Yes / no</p>${bWith.map((b) => boolCard(exp, b)).join('')}` : ''}
+    ${rest.length ? `<p class="section-title">All metrics</p>${rest.map((m) => metricCard(exp, m, false)).join('')}` : ''}
+    ${empty.length || bools.length > bWith.length ? `<p class="faint small" style="margin:4px 4px 0">No data yet: ${esc([...empty, ...bools.filter((b) => !bWith.includes(b))].map((m) => m.f.label).join(', '))}</p>` : ''}
     ${confounderCard(exp)}`;
 }
 
@@ -545,35 +766,33 @@ function effectLine(exp, fd, groups) {
     const b = groups[i];
     if (a.n < 1 || b.n < 1) { parts.push(`<div class="effect">${badge(i, 'sm')} vs ${badge(0, 'sm')} <span class="faint">needs nights in both</span></div>`); continue; }
     const diff = b.mean - a.mean;
-    const pct = a.mean ? (diff / Math.abs(a.mean)) * 100 : null;
-    const d = cohensD(a, b);
+    const pct = a.mean && fd.f.type !== 'time' && fd.f.type !== 'bool' && !fd.f.signed ? (diff / Math.abs(a.mean)) * 100 : null;
+    const d = fd.f.type === 'bool' ? null : cohensD(a, b);
     let verdict = '';
     if (fd.f.better && Math.abs(diff) > 1e-9) {
       const good = (diff > 0) === (fd.f.better === 'up');
       verdict = `<span class="tag ${good ? 'good' : 'bad'}">${good ? 'better' : 'worse'}</span>`;
     }
-    const dStr = fd.f.type === 'duration' ? `${diff >= 0 ? '+' : '−'}${fmtDur(Math.abs(diff))}` : fd.f.type === 'time' ? `${diff >= 0 ? '+' : '−'}${fmtDur(Math.abs(diff))}` : `${diff >= 0 ? '+' : '−'}${round(Math.abs(diff), 1)}${fd.f.unit ? ' ' + esc(fd.f.unit) : ''}`;
-    parts.push(`<div class="effect">${badge(i, 'sm')} vs ${badge(0, 'sm')} <b>${dStr}</b>${pct != null && fd.f.type !== 'time' ? `<span>(${pct >= 0 ? '+' : '−'}${Math.abs(round(pct, 0))}%)</span>` : ''}${d != null ? `<span class="faint">d = ${round(d, 2)}</span>` : ''}${verdict}</div>`);
+    parts.push(`<div class="effect">${badge(i, 'sm')} vs ${badge(0, 'sm')} <b>${esc(fmtDiff(fd, diff))}</b>${pct != null ? `<span>(${pct >= 0 ? '+' : '−'}${Math.abs(round(pct, 0))}%)</span>` : ''}${d != null ? `<span class="faint">d = ${round(d, 2)}</span>` : ''}${verdict}</div>`);
   }
   return parts.join('');
 }
 
 function metricCard(exp, fd, big) {
-  const { groups, raw, points } = metricSeries(exp, fd); const k = exp.conditions.length;
-  if (!points.length) {
-    return `<div class="card"><div class="metric-head"><h3>${esc(fd.f.label)}</h3><span class="src">${esc(fd.src.short)}</span></div><p class="faint small" style="margin:8px 0 0">No values logged yet.</p></div>`;
-  }
-  const fmt = (v) => fmtVal(fd.f, v);
-  const cmp = `<div class="cmp" style="--k:${k}">${groups.map((g, i) => `<div><div class="row" style="gap:6px">${badge(i, 'sm')}<span class="m">${g.n ? fmt(g.mean) : '–'}</span></div><div class="sd">${g.n ? `n=${g.n}${g.sd != null ? ` · SD ${fd.f.type === 'duration' || fd.f.type === 'time' ? fmtDur(g.sd) : round(g.sd, 1)}` : ''}` : 'no data'}</div></div>`).join('')}</div>`;
-  const chart = stripChart(exp, fd, raw, groups, points);
-  const timeline = big ? timelineChart(exp, fd, points) : '';
-  return `<div class="card">
-    <div class="metric-head"><h3>${esc(fd.f.label)}</h3><span class="src">${esc(fd.src.short)}${fd.f.better ? ` · ${fd.f.better === 'up' ? 'higher' : 'lower'} is better` : ''}</span></div>
-    ${cmp}
-    ${effectLine(exp, fd, groups)}
-    ${chart}
-    ${timeline}
-  </div>`;
+  const { groups, points } = metricSeries(exp, fd); const k = exp.conditions.length;
+  const head = `<div class="metric-head"><h3>${esc(fd.f.label)}</h3><span class="src">${esc(fd.src.short)}${fd.f.better ? ` · ${fd.f.better === 'up' ? 'higher' : 'lower'} is better` : ''}</span></div>`;
+  if (!points.length) return `<div class="card">${head}<p class="faint small" style="margin:8px 0 0">No values logged yet.</p></div>`;
+  const sdTxt = (g) => g.sd == null ? '' : ` · SD ${fd.f.type === 'duration' || fd.f.type === 'time' ? fmtDur(g.sd) : round(g.sd, 1)}`;
+  const cmp = `<div class="cmp" style="--k:${k}">${groups.map((g, i) => `<div><div class="row" style="gap:6px">${badge(i, 'sm')}<span class="m">${g.n ? fmtVal(fd.f, g.mean) : '–'}</span></div><div class="sd">${g.n ? `n=${g.n}${sdTxt(g)}` : 'no data'}</div></div>`).join('')}</div>`;
+  return `<div class="card">${head}${cmp}${fd.f.cond != null ? '' : effectLine(exp, fd, groups)}${stripChart(exp, fd, groups, points)}${big ? timelineChart(exp, fd, points) : ''}</div>`;
+}
+
+function boolCard(exp, fd) {
+  const { groups } = metricSeries(exp, fd);
+  if (!groups.some((g) => g.n)) return `<div class="card"><div class="metric-head"><h3>${esc(fd.f.label)}</h3><span class="src">${esc(fd.src.short)}</span></div><p class="faint small" style="margin:8px 0 0">No values logged yet.</p></div>`;
+  return `<div class="card"><div class="metric-head"><h3>${esc(fd.f.label)}</h3><span class="src">${esc(fd.src.short)} · % of nights “yes”</span></div>
+    <div class="bars">${groups.map((g, i) => `<div class="bar-row">${badge(i, 'sm')}<div class="bar-track"><i style="width:${g.n ? Math.max(2, g.mean * 100) : 0}%;background:var(--c${i})"></i></div><span class="num">${g.n ? Math.round(g.mean * 100) + '%' : '–'}<small> n=${g.n}</small></span></div>`).join('')}</div>
+    ${effectLine(exp, fd, groups)}</div>`;
 }
 
 function yScale(vals, h, top, bottom) {
@@ -584,7 +803,7 @@ function yScale(vals, h, top, bottom) {
 }
 const tickFmt = (fd, v) => fd.f.type === 'duration' ? fmtDur(v) : fd.f.type === 'time' ? minToTime(v) : String(round(v, Math.abs(v) < 10 ? 1 : 0));
 
-function stripChart(exp, fd, raw, groups, points) {
+function stripChart(exp, fd, groups, points) {
   const k = exp.conditions.length; const W = 320, H = 132, L = 40, R = 8, T = 8, B = 10;
   const sc = yScale(points.map((p) => p.v), H, T, B);
   const colW = (W - L - R) / k;
@@ -595,16 +814,14 @@ function stripChart(exp, fd, raw, groups, points) {
   points.forEach((p) => byCond[p.cond].push(p));
   byCond.forEach((pts, c) => {
     const cx = L + colW * (c + 0.5);
-    pts.forEach((p, j) => {
-      const jit = ((mulberry32(p.i * 7919 + 3)() - 0.5) * colW * 0.5);
-      const x = cx + jit, y = sc.y(p.v);
+    pts.forEach((p) => {
+      const x = cx + (mulberry32(p.i * 7919 + 3)() - 0.5) * colW * 0.5, y = sc.y(p.v);
       s += `<circle class="dot" cx="${x}" cy="${y}" r="5" fill="var(--c${c})" opacity=".9"/>`;
       s += `<circle class="hit" cx="${x}" cy="${y}" r="12" data-tip="${esc(`${LETTERS[c]} · ${fmtDate(p.date)} · ${plain(fmtVal(fd.f, p.v))}`)}"/>`;
     });
     if (groups[c].n) { const y = sc.y(groups[c].mean); s += `<line class="mean" x1="${cx - colW * 0.32}" x2="${cx + colW * 0.32}" y1="${y}" y2="${y}"/>`; }
   });
-  s += `</svg>`;
-  s += `<div class="legend">${exp.conditions.map((c, i) => `<span>${badge(i, 'sm')} ${esc(c.label)}</span>`).join('')}<span><svg width="18" height="4"><line x1="1" x2="17" y1="2" y2="2" stroke="var(--text)" stroke-width="2" stroke-linecap="round"/></svg> mean</span></div>`;
+  s += `</svg><div class="legend">${exp.conditions.map((c, i) => `<span>${badge(i, 'sm')} ${esc(c.label)}</span>`).join('')}<span><svg width="18" height="4"><line x1="1" x2="17" y1="2" y2="2" stroke="var(--text)" stroke-width="2" stroke-linecap="round"/></svg> mean</span></div>`;
   return s;
 }
 
@@ -628,23 +845,23 @@ function timelineChart(exp, fd, points) {
 function confounderCard(exp) {
   const k = exp.conditions.length; const sch = schedule(exp);
   const rows = [];
-  // adherence
-  const adh = Array.from({ length: k }, () => ({ y: 0, n: 0 }));
-  for (const s of sch) { const e = peekEntry(exp, s.date); if (!e || s.cond == null || !e.v.adherence) continue; adh[s.cond].n++; if (e.v.adherence === 'Yes') adh[s.cond].y++; }
-  rows.push(['Protocol followed', adh.map((a) => a.n ? `${Math.round((a.y / a.n) * 100)}%` : '–')]);
-  for (const fd of activeFields(exp, 'evening')) {
-    if (NUMERIC.has(fd.f.type)) {
+  const pctRow = (label, test) => {
+    const c = Array.from({ length: k }, () => ({ y: 0, n: 0 }));
+    for (const s of sch) { const e = peekEntry(exp, s.date); if (s.cond == null || !hasData(e)) continue; const r = test(e.v); if (r == null) continue; c[s.cond].n++; if (r) c[s.cond].y++; }
+    rows.push([label, c.map((a) => a.n ? `${Math.round((a.y / a.n) * 100)}%` : '–')]);
+  };
+  pctRow('Protocol followed', (v) => v.adherence ? v.adherence === 'Yes' : null);
+  if ((exp.checklist || []).length) pctRow('Checklist complete', (v) => exp.checklist.every((c) => v[`check.${c.id}`]));
+  const evening = [...activeFields(exp, 'evening'), ...derivedFields(exp).filter((d) => d.key === 'derived.bedDev')];
+  for (const fd of evening) {
+    if (fd.compute || NUMERIC.has(fd.f.type)) {
       const { groups } = metricSeries(exp, fd);
       rows.push([fd.f.label, groups.map((g) => g.n ? plain(fmtVal(fd.f, g.mean)) : '–')]);
     } else if (fd.f.type === 'bool') {
-      const c = Array.from({ length: k }, () => ({ y: 0, n: 0 }));
-      for (const s of sch) { const e = peekEntry(exp, s.date); const v = e?.v[fd.key]; if (s.cond == null || v == null) continue; c[s.cond].n++; if (v) c[s.cond].y++; }
-      rows.push([fd.f.label, c.map((a) => a.n ? `${Math.round((a.y / a.n) * 100)}%` : '–')]);
+      pctRow(fd.f.label, (v) => hasVal(v[fd.key]) ? !!v[fd.key] : null);
     } else if (fd.f.type === 'choice') {
-      const last = fd.f.options[fd.f.options.length - 1];
-      const c = Array.from({ length: k }, () => ({ y: 0, n: 0 }));
-      for (const s of sch) { const e = peekEntry(exp, s.date); const v = e?.v[fd.key]; if (s.cond == null || !v) continue; c[s.cond].n++; if (v === last) c[s.cond].y++; }
-      rows.push([`${fd.f.label}: ${last}`, c.map((a) => a.n ? `${Math.round((a.y / a.n) * 100)}%` : '–')]);
+      const lastOpt = fd.f.options[fd.f.options.length - 1];
+      pctRow(`${fd.f.label}: ${lastOpt}`, (v) => hasVal(v[fd.key]) ? v[fd.key] === lastOpt : null);
     }
   }
   return `<p class="section-title">Balance check</p>
@@ -659,12 +876,12 @@ function confounderCard(exp) {
 const exportOpts = { notes: true, empty: false };
 function viewExport(exp) {
   const sch = schedule(exp);
-  const logged = sch.filter((s) => { const e = peekEntry(exp, s.date); return e && Object.values(e.v).some(hasVal); }).length;
+  const logged = sch.filter((s) => hasData(peekEntry(exp, s.date))).length;
   const md = buildMarkdown(exp);
   return `
-    ${topBar(exp.name, 'Export', gearBtn())}
+    ${topBar(exp, 'Export')}
     <div class="card">
-      <div class="row"><span class="src-ico">${icon('sparkle')}</span><div class="grow"><h2>Ready for AI analysis</h2><p class="muted small" style="margin:0">${logged} of ${exp.nights} nights logged · ${activeFields(exp).length} metrics</p></div></div>
+      <div class="row"><span class="src-ico">${icon('sparkle')}</span><div class="grow"><h2>Ready for AI analysis</h2><p class="muted small" style="margin:0">${logged} of ${exp.nights} nights logged · ${activeFields(exp).length + derivedFields(exp).length} metrics</p></div></div>
       <div class="stack" style="margin-top:16px">
         <button class="btn primary block" data-action="share">${icon('share')} Share for AI</button>
         <div class="btn-grid">
@@ -682,89 +899,100 @@ function viewExport(exp) {
     <div class="card">
       <h2>How to analyse</h2>
       <ol class="steps">
-        <li>Tap <b>Share for AI</b> and pick ChatGPT, Claude or Files. The text already contains the analysis prompt, design and every night.</li>
-        ${exp.sources.h10 ? '<li>Add your <b>Polar H10</b> exports (RR-interval / HR CSV from Polar Flow, Elite HRV, HRV4Training or Polar Sensor Logger).</li>' : ''}
-        ${exp.sources.apple ? '<li>Add your <b>Apple Health</b> export: Health app → profile picture → <b>Export All Health Data</b> (or a sleep CSV from an export app).</li>' : ''}
-        <li>Send. The prompt tells the AI how to match files to nights by date.</li>
+        <li>Tap <b>Share for AI</b> and pick ChatGPT, Claude or Files. It contains the analysis prompt, the design and every night.</li>
+        ${exp.sources.h10 ? '<li>Attach your <b>Polar H10</b> exports (RR-interval / HR CSV from Polar Sensor Logger, Polar Flow, Elite HRV…).</li>' : ''}
+        ${exp.sources.apple ? '<li>Attach your <b>Apple Health</b> export: Health app → profile picture → <b>Export All Health Data</b> (or a sleep CSV from an export app).</li>' : ''}
+        ${exp.sources.video ? '<li>Attach the <b>time-lapse videos</b> (or screenshots) — keep the date in the file name, e.g. <code>2026-12-06.mov</code>.</li>' : ''}
+        <li>Send. The prompt tells the AI how to match every file to its night.</li>
       </ol>
     </div>
-    <div class="card">
-      <details><summary>Preview export</summary><pre class="preview">${esc(md)}</pre></details>
-    </div>`;
+    <div class="card"><details><summary>Preview export</summary><pre class="preview">${esc(md)}</pre></details></div>`;
 }
 
 /* =========================================================================
    Export builders
    ========================================================================= */
 function exportRows(exp) {
-  const sch = schedule(exp); const fields = activeFields(exp);
-  return sch.map((s) => {
-    const e = peekEntry(exp, s.date);
-    const any = e && Object.values(e.v).some(hasVal);
-    return { s, e, any, fields };
-  }).filter((r) => exportOpts.empty || r.any);
+  return schedule(exp).map((s) => ({ s, e: peekEntry(exp, s.date) })).filter((r) => exportOpts.empty || hasData(r.e));
 }
 function colName(fd) {
   const u = fd.f.type === 'duration' ? 'min' : fd.f.unit && fd.f.type !== 'scale' ? fd.f.unit.replace(/[^a-z0-9%]/gi, '') : '';
-  return `${fd.src.id}_${fd.f.id}${u ? '_' + (u === '%' ? 'pct' : u) : ''}`;
+  const id = fd.src.id === 'custom' ? slugify(fd.f.label) || fd.f.id : fd.f.id;
+  return `${fd.src.id}_${id}${u ? '_' + (u === '%' ? 'pct' : u) : ''}`;
 }
-function rawCell(fd, v) {
+function rawCell(fd, vals) {
+  if (fd.compute) { const x = fd.compute(vals); return x == null ? '' : String(Math.round(x)); }
+  const v = vals[fd.key];
   if (!hasVal(v)) return '';
   if (fd.f.type === 'bool') return v ? 'yes' : 'no';
-  if (fd.f.type === 'duration' || fd.f.type === 'int' || fd.f.type === 'dec' || fd.f.type === 'scale') return String(v);
   return String(v);
 }
 const csvEsc = (v) => { v = String(v ?? ''); return /[",\n;]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
-
+function exportColumns(exp) {
+  const cols = [];
+  const evening = activeFields(exp, 'evening'), morning = activeFields(exp, 'morning');
+  for (const fd of evening) cols.push({ name: colName(fd), get: (v) => rawCell(fd, v) });
+  for (const c of exp.checklist || []) cols.push({ name: `check_${slugify(c.text) || c.id}`, get: (v) => v[`check.${c.id}`] ? 'yes' : (hasData({ v }) ? 'no' : '') });
+  for (const src of DEVICE_SOURCES) if (exp.sources[src.id]) cols.push({ name: `captured_${src.id}`, get: (v) => v[`cap.${src.id}`] ? 'yes' : (hasData({ v }) ? 'no' : '') });
+  for (const fd of morning) cols.push({ name: colName(fd), get: (v) => rawCell(fd, v) });
+  for (const fd of derivedFields(exp)) cols.push({ name: colName(fd), get: (v) => rawCell(fd, v) });
+  return cols;
+}
 function buildCSV(exp) {
-  const fields = activeFields(exp);
-  const head = ['night', 'date_bed', 'date_wake', 'weekday', 'condition', 'condition_label', 'adherence', ...fields.map(colName)];
+  const cols = exportColumns(exp);
+  const head = ['night', 'date_bed', 'date_wake', 'weekday', 'condition', 'condition_label', 'adherence', ...cols.map((c) => c.name)];
   if (exportOpts.notes) head.push('notes');
   const lines = [head.join(',')];
   for (const { s, e } of exportRows(exp)) {
     const v = e?.v || {};
-    const row = [s.i + 1, s.date, addDays(s.date, 1), parseISO(s.date).toLocaleDateString('en-US', { weekday: 'short' }), s.cond == null ? '' : LETTERS[s.cond], s.cond == null ? '' : exp.conditions[s.cond].label, v.adherence || '', ...fields.map((fd) => rawCell(fd, v[fd.key]))];
+    const row = [s.i + 1, s.date, addDays(s.date, 1), parseISO(s.date).toLocaleDateString('en-US', { weekday: 'short' }), s.cond == null ? '' : LETTERS[s.cond], s.cond == null ? '' : exp.conditions[s.cond].label, v.adherence || '', ...cols.map((c) => c.get(v))];
     if (exportOpts.notes) row.push(v.notes || '');
     lines.push(row.map(csvEsc).join(','));
   }
   return lines.join('\n');
 }
-
 function summaryTable(exp) {
   const k = exp.conditions.length;
-  const metrics = activeFields(exp).filter((x) => NUMERIC.has(x.f.type));
+  const metrics = [...activeFields(exp).filter((x) => NUMERIC.has(x.f.type) || x.f.type === 'bool'), ...derivedFields(exp)];
   const head = `| Metric | ${exp.conditions.map((c, i) => `${LETTERS[i]} mean ± SD (n)`).join(' | ')} |${k > 1 ? ' Δ B−A | Cohen d |' : ''}`;
   const sep = `|---|${exp.conditions.map(() => '---').join('|')}|${k > 1 ? '---|---|' : ''}`;
   const rows = metrics.map((fd) => {
     const { groups } = metricSeries(exp, fd);
-    const f = (v) => v == null ? '–' : fd.f.type === 'duration' ? fmtDur(v) : fd.f.type === 'time' ? minToTime(v) : round(v, 1);
-    const sdf = (v) => v == null ? '' : fd.f.type === 'duration' || fd.f.type === 'time' ? ` ± ${fmtDur(v)}` : ` ± ${round(v, 1)}`;
+    const isT = fd.f.type === 'duration' || fd.f.type === 'time';
+    const f = (v) => v == null ? '–' : fd.f.type === 'bool' ? `${Math.round(v * 100)}% yes` : fd.f.type === 'duration' ? fmtDur(v) : fd.f.type === 'time' ? minToTime(v) : round(v, 1);
+    const sdf = (v) => v == null || fd.f.type === 'bool' ? '' : isT ? ` ± ${fmtDur(v)}` : ` ± ${round(v, 1)}`;
     const cells = groups.map((g) => g.n ? `${f(g.mean)}${sdf(g.sd)} (${g.n})` : '–');
     let extra = '';
     if (k > 1) {
       const a = groups[0], b = groups[1];
       const diff = a.n && b.n ? b.mean - a.mean : null;
-      const d = cohensD(a, b);
-      extra = ` ${diff == null ? '–' : fd.f.type === 'duration' || fd.f.type === 'time' ? (diff >= 0 ? '+' : '−') + fmtDur(Math.abs(diff)) : (diff >= 0 ? '+' : '') + round(diff, 2)} | ${d == null ? '–' : round(d, 2)} |`;
+      const d = fd.f.type === 'bool' ? null : cohensD(a, b);
+      extra = ` ${diff == null ? '–' : fmtDiff(fd, diff)} | ${d == null ? '–' : round(d, 2)} |`;
     }
     return `| ${fd.f.label}${fd.f.unit && fd.f.type !== 'scale' ? ` (${fd.f.unit})` : ''} [${fd.src.short}] | ${cells.join(' | ')} |${extra}`;
   });
   return [head, sep, ...rows].join('\n');
 }
-
 function buildMarkdown(exp) {
-  const sch = schedule(exp); const fields = activeFields(exp);
-  const last = addDays(exp.start, exp.nights - 1);
+  const sch = schedule(exp);
+  const last = lastDate(exp);
   const rows = exportRows(exp);
   const prim = exp.primary && findField(exp, exp.primary);
-  const schemeTxt = exp.scheme === 'blocks' ? `Blocks of ${exp.blockLen} nights per condition` : SCHEMES[exp.scheme].name + (exp.scheme === 'balanced' ? ` (random order within each block of ${exp.conditions.length} nights)` : '');
+  const condTxt = (c) => c == null ? 'every night' : `${LETTERS[c]} (${exp.conditions[c]?.label}) nights only`;
+  const schemeTxt = exp.scheme === 'blocks' ? `Blocks of ${exp.blockLen} night(s) per condition (${sch.slice(0, Math.min(sch.length, exp.blockLen * exp.conditions.length * 2)).map((s) => LETTERS[s.cond] ?? '?').join('')}…)` : SCHEMES[exp.scheme].name + (exp.scheme === 'balanced' ? ` (random order within each block of ${exp.conditions.length} nights)` : '');
   const overrides = sch.filter((s) => s.overridden).length;
-  const dict = fields.map((fd) => {
-    const unit = fd.f.type === 'duration' ? 'minutes' : fd.f.type === 'time' ? 'HH:MM (24h, local)' : fd.f.type === 'scale' ? `${fd.f.min}–${fd.f.max} scale${fd.f.ends ? ` (${fd.f.min} = ${fd.f.ends[0]}, ${fd.f.max} = ${fd.f.ends[1]})` : ''}` : fd.f.type === 'bool' ? 'yes/no' : fd.f.type === 'choice' ? fd.f.options.join(' / ') : fd.f.unit || (fd.f.type === 'text' ? 'text' : 'count');
-    const when = fd.src.when === 'evening' || (fd.src.id === 'custom' && (exp.custom.find((c) => c.id === fd.f.id) || {}).when === 'evening') ? 'evening before' : 'next morning';
-    return `| ${colName(fd)} | ${fd.f.label} | ${unit} | ${fd.src.name} | ${when} | ${fd.f.better ? (fd.f.better === 'up' ? 'higher' : 'lower') : '–'} |`;
-  }).join('\n');
+  const allF = [...activeFields(exp), ...derivedFields(exp)];
+  const dict = allF.map((fd) => {
+    const f = fd.f;
+    const unit = f.type === 'duration' ? 'minutes' : f.type === 'time' ? 'HH:MM (24h, local)' : f.type === 'scale' ? `${f.min}–${f.max} scale${f.labels ? ` (${f.labels.map((l, i) => `${f.min + i} = ${l}`).join(', ')})` : f.ends ? ` (${f.min} = ${f.ends[0]}, ${f.max} = ${f.ends[1]})` : ''}` : f.type === 'bool' ? 'yes/no' : f.type === 'choice' ? f.options.join(' / ') : f.unit || (f.type === 'text' ? 'text' : 'count');
+    const when = fd.compute ? 'calculated' : fieldWhen(fd) === 'evening' ? 'evening before' : 'next morning';
+    const extra = [f.hint, f.cond != null ? condTxt(f.cond) : '', fd.src.id === 'custom' && f.showIf ? 'conditional' : ''].filter(Boolean).join('; ');
+    return `| ${colName(fd)} | ${f.label}${extra ? ` (${extra})` : ''} | ${unit} | ${fd.src.name} | ${when} | ${f.better ? (f.better === 'up' ? 'higher' : 'lower') : '–'} |`;
+  });
+  for (const c of exp.checklist || []) dict.push(`| check_${slugify(c.text) || c.id} | Pre-bed checklist: ${c.text} | yes/no | Checklist | evening before | – |`);
+  for (const src of DEVICE_SOURCES) if (exp.sources[src.id]) dict.push(`| captured_${src.id} | ${src.device} data was captured that night | yes/no | Capture log | next morning | – |`);
   const enabledSources = SOURCES.filter((s) => exp.sources[s.id]).map((s) => s.name).concat((exp.custom || []).length ? ['Custom metrics'] : []);
+  const notes = exportOpts.notes ? rows.filter(({ e }) => e?.v?.notes?.trim()).map(({ s, e }) => `- **${s.date}** (night ${s.i + 1}, ${s.cond == null ? '?' : LETTERS[s.cond] + ' ' + exp.conditions[s.cond].label}): ${e.v.notes.trim().replace(/\n+/g, ' ')}`) : [];
 
   return `# Sleep experiment: ${exp.name}
 
@@ -774,51 +1002,50 @@ _Exported ${new Date().toLocaleString()} from Sleep A/B Logger._
 You are an expert in sleep science, HRV and n-of-1 (single-subject) experiments. Analyse my personal sleep experiment below.
 
 **Files I may attach alongside this text**
-${exp.sources.h10 ? '- **Polar H10** recordings (RR intervals and/or heart rate, CSV/TXT). Compute nightly or morning HRV (RMSSD, ln RMSSD, SDNN) and resting HR yourself from the raw RR data where possible; prefer that over the hand-typed values in the table, but use the table to cross-check.\n' : ''}${exp.sources.apple ? `- **Apple Health export** (\`export.zip\` → \`export.xml\`, or CSVs). Relevant types: \`HKCategoryTypeIdentifierSleepAnalysis\` (stages: InBed, AsleepCore, AsleepDeep, AsleepREM, Awake), \`HKQuantityTypeIdentifierHeartRateVariabilitySDNN\`, \`HKQuantityTypeIdentifierRestingHeartRate\`, \`HKQuantityTypeIdentifierRespiratoryRate\`, \`HKQuantityTypeIdentifierAppleSleepingWristTemperature\`, \`HKQuantityTypeIdentifierOxygenSaturation\`. Only use records between ${exp.start} and ${addDays(last, 1)}.\n` : ''}- If no files are attached, analyse the table alone.
+${exp.sources.h10 ? '- **Polar H10** recordings (RR intervals and/or heart rate, CSV/TXT). Compute nightly HRV (RMSSD, ln RMSSD, SDNN), resting HR and HR dips yourself from the raw RR data where possible; prefer that over the hand-typed values in the table, but use them to cross-check. Flag artefacts (strap contact loss, ectopic beats).\n' : ''}${exp.sources.apple ? `- **Apple Health export** (\`export.zip\` → \`export.xml\`, or CSVs). Relevant types: \`HKCategoryTypeIdentifierSleepAnalysis\` (InBed, AsleepCore, AsleepDeep, AsleepREM, Awake), \`HKQuantityTypeIdentifierHeartRateVariabilitySDNN\`, \`HKQuantityTypeIdentifierRestingHeartRate\`, \`HKQuantityTypeIdentifierRespiratoryRate\`, \`HKQuantityTypeIdentifierAppleSleepingWristTemperature\`, \`HKQuantityTypeIdentifierOxygenSaturation\`, \`HKQuantityTypeIdentifierHeartRate\`. Only use records between ${sch[0]?.date || exp.start} and ${addDays(last, 1)}.\n` : ''}${exp.sources.video ? '- **Time-lapse videos** of the night (or frames from them), named by date. Note mouth opening, sleep position changes, restlessness and disturbances with approximate times, and relate them to the condition and the HR/HRV data.\n' : ''}- If no files are attached, analyse the table alone.
 
-**How to match data to nights:** each row is one night, named by the **evening I went to bed** (\`date_bed\`). The sleep itself and morning readings fall on \`date_wake\` (the next calendar day). Assign any sleep/HRV record that starts between 18:00 on \`date_bed\` and 12:00 on \`date_wake\` to that night. Evening fields describe the day *before* the night.
+**How to match data to nights:** each row is one night, named by the **evening I went to bed** (\`date_bed\`). The sleep itself and morning readings fall on \`date_wake\` (the next calendar day). Assign any sleep/HRV/video record that starts between 18:00 on \`date_bed\` and 12:00 on \`date_wake\` to that night. Evening fields describe the day *before* the night. \`captured_*\` columns say which device files should exist for each night.
 
 **Please do this**
-1. Check data quality: missing nights, outliers, adherence, and whether my typed values agree with the device files.
-2. Compare conditions on every outcome${prim ? `, focusing on the primary outcome **${prim.f.label}**` : ''}: means, medians, mean difference with 95% CI (bootstrap or t), and standardised effect size. ${exp.scheme === 'balanced' ? 'Exploit the block-randomised design (compare within blocks / paired) where it helps.' : ''}
-3. Look for confounders (caffeine, alcohol, workouts, stress, bedtime, weekday/weekend) and time trends or carry-over effects from the previous night; adjust (e.g. regression with condition + covariates + night index) if the data allow.
+1. Check data quality: missing nights, outliers, adherence, checklist failures, and whether my typed values agree with the device files.
+2. Compare conditions on every outcome${prim ? `, focusing on the primary outcome **${prim.f.label}**` : ''}: means, medians, mean difference with 95% CI (bootstrap or t), and standardised effect size. ${exp.scheme === 'balanced' || exp.scheme === 'blocks' ? 'Use the block structure of the design (compare within blocks / paired) where it helps.' : ''}
+3. Look for confounders (bedtime vs target, caffeine, alcohol, workouts, meals, congestion, room temperature, stress, weekday/weekend) and time trends or carry-over from the previous night; adjust (e.g. regression with condition + covariates + night index) if the data allow.
 4. Be honest about power: with this few nights, say what effect sizes are detectable and how many more nights would be needed.
-5. Give a clear verdict per condition (likely helps / likely no effect / inconclusive), the 3 most useful charts to look at, and concrete next steps for the next experiment.
+5. Give a clear verdict per condition (likely helps / likely no effect / inconclusive), the 3 most useful charts, and concrete next steps for the next experiment.
 
 ## Design
 - **Hypothesis / goal:** ${exp.goal || '_not stated_'}
-- **Period:** ${exp.start} → ${last} (${exp.nights} nights planned, ${rows.filter((r) => r.any).length} logged)
+- **Period:** ${sch[0]?.date || exp.start} → ${last} (${exp.nights} nights planned, ${rows.filter((r) => hasData(r.e)).length} logged${(exp.skips || []).length ? `; skipped dates: ${exp.skips.join(', ')}` : ''})
 - **Conditions:**
 ${exp.conditions.map((c, i) => `  - **${LETTERS[i]} — ${c.label}**${c.desc ? `: ${c.desc}` : ''}`).join('\n')}
 - **Assignment:** ${schemeTxt}${overrides ? `; ${overrides} night(s) were manually changed from the plan` : ''}
+- **Target lights out:** ${exp.targetBedtime || '_none_'}
 - **Primary outcome:** ${prim ? `${prim.f.label} (${prim.src.name})` : '_not set_'}
 - **Data sources:** ${enabledSources.join(', ')}
-- **Adherence** column: did I actually follow the night's condition (Yes / Partly / No)?
+${(exp.checklist || []).length ? `- **Pre-bed checklist:** ${exp.checklist.map((c) => c.text).join('; ')}\n` : ''}- **Adherence** column: did I actually follow the night's condition (Yes / Partly / No)?
 
 ## Metric dictionary
 | Column | Meaning | Unit / scale | Source | Logged | Better |
 |---|---|---|---|---|---|
-${dict}
+${dict.join('\n')}
 
 ## Nightly log (CSV)
 \`\`\`csv
 ${buildCSV(exp)}
 \`\`\`
-
+${notes.length ? `\n## Nightly notes\n${notes.join('\n')}\n` : ''}
 ## Quick summary by condition (from the app, descriptive only)
 ${summaryTable(exp)}
 `;
 }
-
 function buildJSON(exp) {
   return JSON.stringify({
-    app: 'Sleep A/B Logger', format: 1, exported: new Date().toISOString(),
+    app: 'Sleep A/B Logger', format: 2, exported: nowISO(),
     experiment: exp,
     schedule: schedule(exp).map((s) => ({ night: s.i + 1, date_bed: s.date, condition: s.cond == null ? null : LETTERS[s.cond], planned: s.planned == null ? null : LETTERS[s.planned] })),
     entries: S.entries[exp.id] || {},
   }, null, 2);
 }
-
 function slug(s) { return (s || 'experiment').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'experiment'; }
 function download(name, text, type) {
   const blob = new Blob([text], { type });
@@ -837,34 +1064,34 @@ async function shareExport(exp) {
 }
 async function copyText(t) {
   try { await navigator.clipboard.writeText(t); toast('Copied to clipboard'); }
-  catch { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast('Copied to clipboard'); }
+  catch { const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast('Copied to clipboard'); }
 }
 
 /* =========================================================================
    Sheets
    ========================================================================= */
 const sheetStack = [];
-function openSheet({ title, sub = '', left = '', right = '', body, onClose, onMount }) {
-  const wrap = document.createElement('div'); wrap.className = 'sheet-wrap';
+function openSheet({ title, sub = '', left = '', right = '', body, onClose, instant }) {
+  const wrap = document.createElement('div'); wrap.className = 'sheet-wrap' + (instant ? ' open instant' : '');
   wrap.innerHTML = `<div class="sheet-backdrop"></div><section class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}">
     <header class="sheet-head"><div class="left">${left}</div><div class="title">${esc(title)}${sub ? `<small>${sub}</small>` : ''}</div><div class="right">${right || `<button class="link" data-action="close-sheet">Done</button>`}</div></header>
     <div class="sheet-body">${body}</div></section>`;
   $('#sheets').appendChild(wrap);
-  const rec = { wrap, onClose }; sheetStack.push(rec);
+  sheetStack.push({ wrap, onClose });
   document.body.style.overflow = 'hidden';
-  requestAnimationFrame(() => requestAnimationFrame(() => wrap.classList.add('open')));
+  if (!instant) requestAnimationFrame(() => requestAnimationFrame(() => wrap.classList.add('open')));
+  else requestAnimationFrame(() => wrap.classList.remove('instant'));
   wrap.querySelector('.sheet-backdrop').addEventListener('click', () => closeSheet());
   attachDrag(wrap);
-  onMount && onMount(wrap);
   return wrap;
 }
 function closeSheet(silent) {
   const rec = sheetStack.pop(); if (!rec) return;
-  rec.wrap.classList.remove('open');
-  setTimeout(() => rec.wrap.remove(), 420);
+  if (silent) rec.wrap.remove();
+  else { rec.wrap.classList.remove('open'); setTimeout(() => rec.wrap.remove(), 420); }
   if (!sheetStack.length) document.body.style.overflow = '';
   if (!silent && rec.onClose) rec.onClose();
-  save(true);
+  clearTimeout(saveTimer); writeLocal();
   if (!silent) render();
 }
 function attachDrag(wrap) {
@@ -874,121 +1101,180 @@ function attachDrag(wrap) {
   head.addEventListener('touchmove', (e) => { if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); sheet.style.transform = `translateY(${dy}px)`; }, { passive: true });
   head.addEventListener('touchend', () => { if (y0 == null) return; wrap.classList.remove('dragging'); sheet.style.transform = ''; y0 = null; if (dy > 110) closeSheet(); });
 }
-const topSheet = () => sheetStack[sheetStack.length - 1]?.wrap;
 
 /* ---------- night entry editor ---------- */
 let editing = null; // {expId, date}
-function openNight(date, focus) {
+function groupBlock(src, sub, inner, extraRight = '') {
+  return `<div class="group-title"><span class="src-ico">${icon(src.icon)}</span><div class="grow"><h3>${esc(src.name)}</h3>${sub ? `<div class="faint">${sub}</div>` : ''}</div>${extraRight}</div><div class="card">${inner}</div>`;
+}
+function prevEveningNight(exp, date) {
+  return schedule(exp).filter((x) => x.date < date).reverse().find((x) => Object.keys(peekEntry(exp, x.date)?.v || {}).some((k) => /^(evening|room)\./.test(k)));
+}
+/* reopen = rebuild the open night sheet in place (keeps scroll) */
+function reopenNight(date, focus) {
+  const sb = $('.sheet-wrap:last-child .sheet-body'); const top = sb ? sb.scrollTop : 0;
+  closeSheet(true); openNight(date, focus, true);
+  if (!focus) { const nb = $('.sheet-wrap:last-child .sheet-body'); if (nb) nb.scrollTop = top; }
+}
+function openNight(date, focus, instant) {
   const exp = activeExp(); if (!exp) return;
-  const sch = schedule(exp); const s = sch.find((x) => x.date === date); if (!s) return;
+  const s = nightOf(exp, date); if (!s) return;
   editing = { expId: exp.id, date };
-  const e = peekEntry(exp, date) || { v: {} };
-  const v = e.v;
-  const evening = activeFields(exp, 'evening');
-  const morningGroups = [];
-  for (const src of SOURCES.filter((x) => x.when === 'morning' && exp.sources[x.id])) {
-    const fs = activeFields(exp, 'morning').filter((x) => x.src.id === src.id);
-    if (fs.length) morningGroups.push({ src, fs });
-  }
-  const customMorning = activeFields(exp, 'morning').filter((x) => x.src.id === 'custom');
-  if (customMorning.length) morningGroups.push({ src: CUSTOM_SRC, fs: customMorning });
+  const v = peekEntry(exp, date)?.v || {};
+  const cond = s.cond;
+  const fieldsFor = (srcId, when) => activeFields(exp, when, cond).filter((x) => x.src.id === srcId);
+  const card = (fs) => fs.map((fd) => fieldHTML(fd, v[fd.key], applies(fd, v, cond))).join('');
 
-  const condSeg = `<div class="seg" data-group="cond">${exp.conditions.map((c, i) => `<button class="c${i} ${s.cond === i ? 'on' : ''}" data-action="set-cond" data-date="${date}" data-c="${i}">${LETTERS[i]} · ${esc(c.label)}</button>`).join('')}</div>`;
+  let evening = '';
+  if ((exp.checklist || []).length) {
+    evening += groupBlock({ name: 'Pre-bed checklist', icon: 'clipboard' }, 'Run through ~10 min before lights out',
+      exp.checklist.map((c) => `<button class="check-row ${v[`check.${c.id}`] ? 'on' : ''}" data-action="check" data-key="check.${c.id}"><span class="box">${icon('check')}</span><span>${esc(c.text)}</span></button>`).join(''));
+  }
+  for (const src of SOURCES.filter((x) => x.when === 'evening' && exp.sources[x.id])) {
+    const fs = fieldsFor(src.id, 'evening'); if (!fs.length) continue;
+    evening += groupBlock(src, src.id === 'evening' && exp.targetBedtime ? `Target lights out ${esc(exp.targetBedtime)}` : esc(src.blurb), card(fs));
+  }
+  const customEve = activeFields(exp, 'evening', cond).filter((x) => x.src.id === 'custom');
+  if (customEve.length) evening += groupBlock(CUSTOM_SRC, 'Your own metrics', card(customEve));
+
+  let morning = '';
+  const devs = DEVICE_SOURCES.filter((d) => exp.sources[d.id]);
+  if (devs.length) {
+    morning += groupBlock({ name: 'Captured', icon: 'check' }, 'Which recordings exist for this night?',
+      `<div class="chips">${devs.map((d) => `<button class="tchip ${v[`cap.${d.id}`] ? 'on' : ''}" data-action="cap" data-key="cap.${d.id}">${icon(d.icon)} ${esc(d.device)}</button>`).join('')}</div>`);
+  }
+  for (const src of SOURCES.filter((x) => x.when === 'morning' && exp.sources[x.id])) {
+    const fs = fieldsFor(src.id, 'morning'); if (!fs.length) continue;
+    const right = src.id === 'subjective' && fs.some((x) => x.key === 'subjective.wake') ? `<span class="chip tib" id="tib-live">${tibLabel(v)}</span>` : '';
+    morning += groupBlock(src, esc(src.blurb), card(fs), right);
+  }
+  const customMorn = activeFields(exp, 'morning', cond).filter((x) => x.src.id === 'custom');
+  if (customMorn.length) morning += groupBlock(CUSTOM_SRC, cond != null && customMorn.some((x) => x.f.cond != null) ? `Includes ${esc(exp.conditions[cond].label)}-only questions` : 'Your own metrics', card(customMorn));
+
+  const condSeg = `<div class="seg">${exp.conditions.map((c, i) => `<button class="c${i} ${cond === i ? 'on' : ''}" data-action="set-cond" data-date="${date}" data-c="${i}">${LETTERS[i]} · ${esc(c.label)}</button>`).join('')}</div>`;
   const adh = ['Yes', 'Partly', 'No'];
   const body = `
     <div class="card" style="margin-top:12px">
       <div class="field" style="padding-top:0"><div class="field-head"><span class="lbl">Condition</span>${s.overridden ? `<button class="hint link" style="font-size:12px" data-action="reset-cond" data-date="${date}">Reset to plan (${LETTERS[s.planned]})</button>` : `<span class="hint">${exp.scheme === 'manual' ? 'pick one' : 'planned'}</span>`}</div>${condSeg}</div>
       <div class="field"><div class="field-head"><span class="lbl">Followed the protocol?</span></div>
-        <div class="seg" data-key="adherence">${adh.map((o) => `<button class="${v.adherence === o ? 'on' : ''}" data-action="choice" data-key="adherence" data-val="${o}">${o}</button>`).join('')}</div></div>
+        <div class="seg">${adh.map((o) => `<button class="${v.adherence === o ? 'on' : ''}" data-action="choice" data-key="adherence" data-val="${o}">${o}</button>`).join('')}</div></div>
     </div>
-    ${evening.length ? `<div class="group-title" id="sec-evening"><span class="src-ico">${icon('moon')}</span><div><h3>Evening</h3><div class="faint">${esc(fmtDate(date, { weekday: 'long', day: 'numeric', month: 'short' }))}, before bed</div></div></div>
-    <div class="card">${evening.map((fd) => fieldHTML(fd, v[fd.key])).join('')}</div>` : ''}
-    <div id="sec-morning"></div>
-    ${morningGroups.map(({ src, fs }, gi) => `<div class="group-title"><span class="src-ico">${icon(src.icon)}</span><div><h3>${esc(src.name)}</h3><div class="faint">${gi === 0 ? `Morning of ${esc(fmtDate(addDays(date, 1), { weekday: 'long', day: 'numeric', month: 'short' }))}` : esc(src.blurb || '')}</div></div></div>
-      <div class="card">${fs.map((fd) => fieldHTML(fd, v[fd.key])).join('')}</div>`).join('')}
-    <div class="group-title"><span class="src-ico">${icon('note')}</span><div><h3>Notes</h3><div class="faint">Anything unusual — travel, illness, late dinner…</div></div></div>
-    <div class="card"><textarea class="input" data-key="notes" placeholder="Optional">${esc(v.notes || '')}</textarea></div>
-    ${Object.values(v).some(hasVal) ? `<button class="btn ghost danger block" data-action="clear-night" data-date="${date}">${icon('trash')} Clear this night</button>` : ''}`;
+    ${evening ? `<div class="part-title" id="sec-evening"><div><b>${icon('moon')} Evening</b><span class="faint">${esc(fmtDate(date, { weekday: 'long', day: 'numeric', month: 'short' }))}</span></div>${prevEveningNight(exp, date) ? `<button class="btn sm" data-action="fill-prev" data-date="${date}">${icon('history')} Same as last night</button>` : ''}</div>${evening}` : ''}
+    <div class="part-title" id="sec-morning"><div><b>${icon('sunrise')} Morning</b><span class="faint">${esc(fmtDate(addDays(date, 1), { weekday: 'long', day: 'numeric', month: 'short' }))}</span></div></div>
+    ${morning}
+    ${groupBlock({ name: 'Notes', icon: 'note' }, 'AI-readable — anything special or changed?', `<textarea class="input" data-key="notes" placeholder="e.g. woke hot at 04:30, late kickboxing, tape edge lifted, strap lost contact…">${esc(v.notes || '')}</textarea>`)}
+    <div class="stack" style="margin-top:18px">
+      ${hasData({ v }) ? `<button class="btn ghost danger block" data-action="clear-night" data-date="${date}">${icon('trash')} Delete this night's log</button>` : `<button class="btn ghost block" data-action="skip-night" data-date="${date}">${icon('skip')} Skip this night (shift the rest)</button>`}
+    </div>`;
   const wrap = openSheet({
     title: `Night ${s.i + 1} · ${fmtDate(date, { weekday: 'short', day: 'numeric', month: 'short' })}`,
     sub: `<span id="night-progress"></span>`,
-    body,
+    body, instant,
     onClose: () => { editing = null; },
   });
   updateNightProgress();
-  if (focus) setTimeout(() => { const el = wrap.querySelector(`#sec-${focus}`); el && wrap.querySelector('.sheet-body').scrollTo({ top: el.offsetTop - 10, behavior: 'smooth' }); }, 380);
+  if (focus) setTimeout(() => { const el = wrap.querySelector(`#sec-${focus}`); el && wrap.querySelector('.sheet-body').scrollTo({ top: el.offsetTop - 8, behavior: instant ? 'auto' : 'smooth' }); }, instant ? 0 : 380);
 }
+const tibLabel = (v) => { const t = inBedMinutes(v['evening.bedtime'], v['subjective.wake']); return t ? `In bed ${fmtDur(t)}` : 'In bed –'; };
 function updateNightProgress() {
   if (!editing) return; const exp = activeExp();
-  const a = completeness(exp, editing.date, 'evening'), b = completeness(exp, editing.date, 'morning');
-  const el = $('#night-progress'); if (el) el.textContent = `${a.done + b.done} of ${a.total + b.total} filled · saved automatically`;
+  const a = completeness(exp, editing.date, 'evening'), b = completeness(exp, editing.date, 'morning'), c = checklistState(exp, editing.date);
+  const el = $('#night-progress'); if (el) el.textContent = `${a.done + b.done + c.done} of ${a.total + b.total + c.total} done · saves automatically`;
+}
+function refreshConditional() {
+  if (!editing) return; const exp = activeExp(); const v = peekEntry(exp, editing.date)?.v || {}; const cond = condOn(exp, editing.date);
+  for (const el of $$('[data-fw]')) {
+    const fd = findField(exp, el.dataset.fw); if (!fd || !fd.f.showIf) continue;
+    el.classList.toggle('is-hidden', !applies(fd, v, cond));
+  }
+  const t = $('#tib-live'); if (t) t.textContent = tibLabel(v);
 }
 function setVal(key, val) {
   if (!editing) return;
   const exp = S.experiments.find((x) => x.id === editing.expId); const e = entryOf(exp, editing.date);
   if (val === null || val === undefined || val === '') delete e.v[key]; else e.v[key] = val;
-  e.updated = new Date().toISOString();
-  save(); updateNightProgress();
+  e.updated = nowISO();
+  save(); updateNightProgress(); refreshConditional();
 }
 
-function fieldHTML(fd, val) {
+function fieldHTML(fd, val, visible = true) {
   const { key, f } = fd; const id = `f-${key.replace('.', '-')}`;
   const unit = f.unit ? `<span class="unit">${esc(f.unit)}</span>` : '';
+  const hint = f.hint ? `<span class="hint">${esc(f.hint)}</span>` : '';
+  const wrapAttr = `data-fw="${key}"`;
+  const hidden = visible ? '' : ' is-hidden';
   switch (f.type) {
     case 'scale': {
       const n = f.max - f.min + 1;
-      return `<div class="field"><div class="field-head"><span class="lbl">${esc(f.label)}</span><span class="hint">${val != null ? `${val}/${f.max}` : ''}</span></div>
-        <div class="scale" style="--n:${n}" data-key="${key}">${Array.from({ length: n }, (_, i) => f.min + i).map((x) => `<button data-action="scale" data-key="${key}" data-val="${x}" class="${val === x ? 'on' : val != null && x < val ? 'in' : ''}" aria-label="${x}">${x}</button>`).join('')}</div>
-        ${f.ends ? `<div class="scale-ends"><span>${esc(f.ends[0])}</span><span>${esc(f.ends[1])}</span></div>` : ''}</div>`;
+      const opts = Array.from({ length: n }, (_, i) => f.min + i);
+      return `<div class="field${hidden}" ${wrapAttr}><div class="field-head"><span class="lbl">${esc(f.label)}</span>${hint}</div>
+        <div class="scale ${f.labels ? 'labeled' : ''}" style="--n:${n}">${opts.map((x, i) => `<button data-action="scale" data-key="${key}" data-val="${x}" class="${val === x ? 'on' : val != null && x < val && !f.labels ? 'in' : ''}" aria-label="${x}${f.labels ? ' ' + esc(f.labels[i]) : ''}">${x}${f.labels ? `<small>${esc(f.labels[i])}</small>` : ''}</button>`).join('')}</div>
+        ${f.ends && !f.labels ? `<div class="scale-ends"><span>${esc(f.ends[0])}</span><span>${esc(f.ends[1])}</span></div>` : ''}</div>`;
     }
     case 'int': case 'dec':
-      if (f.stepper) return `<div class="field inline"><div class="field-head"><span class="lbl">${esc(f.label)}</span>${f.unit ? `<span class="hint">${esc(f.unit)}</span>` : ''}</div>
-        <div class="stepper" data-key="${key}"><button data-action="step" data-key="${key}" data-d="-1" aria-label="Less">−</button><output class="${val == null ? 'empty' : ''}">${val == null ? '–' : val}</output><button data-action="step" data-key="${key}" data-d="1" data-max="${f.max || 99}" aria-label="More">+</button></div></div>`;
-      return `<div class="field inline"><div class="field-head"><label for="${id}">${esc(f.label)}</label></div>
+      if (f.stepper) return `<div class="field inline${hidden}" ${wrapAttr}><div class="field-head"><span class="lbl">${esc(f.label)}</span>${f.unit ? `<span class="hint">${esc(f.unit)}</span>` : ''}</div>
+        <div class="stepper"><button data-action="step" data-key="${key}" data-d="-1" aria-label="Less">−</button><output class="${val == null ? 'empty' : ''}">${val == null ? '–' : val}</output><button data-action="step" data-key="${key}" data-d="1" data-max="${f.max || 99}" aria-label="More">+</button></div></div>`;
+      return `<div class="field inline${hidden}" ${wrapAttr}><div class="field-head"><label for="${id}">${esc(f.label)}</label>${hint}</div>
         <div class="input-wrap"><input id="${id}" class="input num short" inputmode="${f.type === 'int' && !f.signed ? 'numeric' : 'decimal'}" data-key="${key}" data-type="${f.type}" value="${val ?? ''}" placeholder="–" autocomplete="off" enterkeyhint="next"/>${unit}</div></div>`;
     case 'duration': {
       const h = val != null ? Math.floor(val / 60) : '', m = val != null ? val % 60 : '';
-      return `<div class="field inline"><div class="field-head"><span class="lbl">${esc(f.label)}</span></div>
-        <div class="dur" data-key="${key}"><div class="input-wrap"><input class="input num" inputmode="numeric" data-key="${key}" data-type="dur-h" value="${h}" placeholder="–" aria-label="${esc(f.label)} hours"/><span class="unit">h</span></div>
+      return `<div class="field inline${hidden}" ${wrapAttr}><div class="field-head"><span class="lbl">${esc(f.label)}</span></div>
+        <div class="dur"><div class="input-wrap"><input class="input num" inputmode="numeric" data-key="${key}" data-type="dur-h" value="${h}" placeholder="–" aria-label="${esc(f.label)} hours"/><span class="unit">h</span></div>
         <div class="input-wrap"><input class="input num" inputmode="numeric" data-key="${key}" data-type="dur-m" value="${m}" placeholder="–" aria-label="${esc(f.label)} minutes"/><span class="unit">min</span></div></div></div>`;
     }
     case 'time':
-      return `<div class="field inline"><div class="field-head"><label for="${id}">${esc(f.label)}</label></div>
+      return `<div class="field inline${hidden}" ${wrapAttr}><div class="field-head"><label for="${id}">${esc(f.label)}</label>${hint}</div>
         <input id="${id}" type="time" class="input short" data-key="${key}" data-type="time" value="${esc(val || '')}"/></div>`;
     case 'bool':
-      return `<div class="field inline"><div class="field-head"><label for="${id}">${esc(f.label)}</label></div>
-        <label class="switch"><input id="${id}" type="checkbox" data-key="${key}" data-type="bool" ${val ? 'checked' : ''}/><span></span></label></div>`;
+      return `<div class="field inline${hidden}" ${wrapAttr}><div class="field-head"><span class="lbl">${esc(f.label)}</span>${hint}</div>
+        <div class="seg yn">${['No', 'Yes'].map((o) => `<button class="${(val === true && o === 'Yes') || (val === false && o === 'No') ? 'on' : ''}" data-action="yn" data-key="${key}" data-val="${o}">${o}</button>`).join('')}</div></div>`;
     case 'choice':
-      return `<div class="field"><div class="field-head"><span class="lbl">${esc(f.label)}</span></div>
-        <div class="seg" data-key="${key}">${f.options.map((o) => `<button class="${val === o ? 'on' : ''}" data-action="choice" data-key="${key}" data-val="${esc(o)}">${esc(o)}</button>`).join('')}</div></div>`;
+      return `<div class="field${hidden}" ${wrapAttr}><div class="field-head"><span class="lbl">${esc(f.label)}</span>${hint}</div>
+        <div class="seg">${f.options.map((o) => `<button class="${val === o ? 'on' : ''}" data-action="choice" data-key="${key}" data-val="${esc(o)}">${esc(o)}</button>`).join('')}</div></div>`;
     default:
-      return `<div class="field"><div class="field-head"><label for="${id}">${esc(f.label)}</label></div>
-        <input id="${id}" class="input" data-key="${key}" data-type="text" value="${esc(val || '')}" placeholder="Optional" autocomplete="off"/></div>`;
+      return `<div class="field${hidden}" ${wrapAttr}><div class="field-head"><label for="${id}">${esc(f.label)}</label>${hint}</div>
+        <input id="${id}" class="input" data-key="${key}" data-type="text" value="${esc(val || '')}" placeholder="${esc(f.placeholder || 'Optional')}" autocomplete="off"/></div>`;
   }
 }
 
-/* ---------- experiments list ---------- */
+/* ---------- experiments sheet ---------- */
 function experimentsBody() {
+  const { tonight } = nightRefs(); const cur = activeExp();
   return `
     <p class="section-title" style="margin-top:14px">Experiments</p>
     <div class="list">${S.experiments.map((e) => {
-      const last = addDays(e.start, e.nights - 1); const { tonight } = nightRefs();
-      const status = tonight < e.start ? 'Upcoming' : tonight > last ? 'Finished' : `Night ${diffDays(e.start, tonight) + 1} of ${e.nights}`;
+      const sch = schedule(e); const first = sch[0]?.date || e.start, last = lastDate(e);
+      const n = sch.find((x) => x.date === tonight);
+      const status = tonight < first ? 'Upcoming' : tonight > last ? 'Finished' : n ? `Night ${n.i + 1} of ${e.nights}` : 'Running';
+      const on = e.id === cur?.id;
       return `<div class="list-row">
         <button class="grow row" style="text-align:left" data-action="activate" data-id="${e.id}">
-          <span class="badge ${e.id === activeExp()?.id ? 'c0' : 'none'}">${e.id === activeExp()?.id ? icon('check') : ''}</span>
-          <span class="grow"><div class="t">${esc(e.name)}</div><div class="s">${esc(fmtDate(e.start))} · ${e.nights} nights · ${status}</div></span>
+          <span class="badge ${on ? 'c0' : 'none'}">${on ? icon('check') : ''}</span>
+          <span class="grow"><div class="t">${esc(e.name)}</div><div class="s">${esc(fmtDate(first))} · ${e.nights} nights · ${status}</div></span>
         </button>
         <button class="btn sm" data-action="edit-exp" data-id="${e.id}">Edit</button>
       </div>`;
     }).join('')}</div>
     <button class="btn block" data-action="pick-template">${icon('plus')} New experiment</button>
+
+    <p class="section-title">Cloud sync</p>
+    <div class="card">
+      ${S.sync?.key ? `
+        <div class="row between"><div class="row" style="gap:10px"><span class="sync-dot ${syncState}"></span><b id="sync-status">${esc(syncLabel())}</b></div><button class="btn sm" data-action="sync-now">${icon('refresh')} Sync</button></div>
+        <p class="muted small" style="margin:12px 0 6px">Your private sync code — enter it on another device (or in Safari vs. the home-screen app) to share the same data. Anyone with the code can read the data.</p>
+        <div class="code-box"><code>${esc(S.sync.key)}</code><button class="btn sm" data-action="copy-code">${icon('copy')} Copy</button></div>
+        <button class="btn sm ghost danger" style="margin-top:10px" data-action="sync-off">Turn off on this device</button>`
+      : `
+        <p class="muted small" style="margin:0 0 12px">Mirror your data to the cloud (Cloudflare, free) under a private code. Protects against data loss and lets you use several devices.</p>
+        <div class="btn-grid"><button class="btn primary" data-action="sync-on">${icon('cloud')} Turn on</button><button class="btn" data-action="link-device">Enter code</button></div>`}
+    </div>
+
     <p class="section-title">Backup</p>
     <div class="card">
-      <p class="muted small" style="margin:0 0 12px">Data lives only on this device (the home-screen app and Safari keep separate storage). Back up now and then.</p>
+      <p class="muted small" style="margin:0 0 12px">A JSON file with every experiment and night.</p>
       <div class="btn-grid"><button class="btn" data-action="backup">${icon('download')} Back up</button><button class="btn" data-action="import">${icon('upload')} Restore</button></div>
     </div>
-    <p class="faint small" style="text-align:center;margin-top:24px">Sleep A/B Logger · offline-ready · no account, no tracking</p>`;
+    <p class="faint small" style="text-align:center;margin-top:24px">Sleep A/B Logger · works offline · no account, no tracking</p>`;
 }
 function openExperiments() { openSheet({ title: 'Experiments', body: `<div id="exp-list">${experimentsBody()}</div>` }); }
 function refreshExperimentsSheet() { const host = $('#exp-list'); if (host) host.innerHTML = experimentsBody(); }
@@ -1006,7 +1292,7 @@ function openTemplatePicker() {
 /* ---------- experiment editor ---------- */
 let draft = null; let draftIsNew = false;
 function openExpEditor(exp, isNew) {
-  draft = JSON.parse(JSON.stringify(exp)); draftIsNew = isNew;
+  draft = migrate(JSON.parse(JSON.stringify(exp))); draftIsNew = isNew;
   openSheet({
     title: isNew ? 'New experiment' : 'Edit experiment',
     left: `<button class="link" data-action="close-sheet">Cancel</button>`,
@@ -1022,21 +1308,25 @@ function rerenderExpForm() {
 }
 function expFormHTML() {
   const d = draft; const k = d.conditions.length;
-  const primOpts = activeFields(d).filter((x) => NUMERIC.has(x.f.type) && x.src.when !== 'evening' && !(x.src.id === 'custom' && (d.custom.find((c) => c.id === x.f.id) || {}).when === 'evening'));
+  const primOpts = [...activeFields(d, 'morning').filter((x) => NUMERIC.has(x.f.type) || x.f.type === 'bool'), ...derivedFields(d)];
   const preview = schedule(d).slice(0, 28);
-  const hasData = !draftIsNew && Object.keys(S.entries[d.id] || {}).length > 0;
+  const hasEntries = !draftIsNew && Object.values(S.entries[d.id] || {}).some(hasData);
+  const ctypes = [['dec', 'Number'], ['scale', 'Rating'], ['bool', 'Yes/No'], ['choice', 'Choice'], ['time', 'Time'], ['text', 'Text']];
   return `
   <div class="card" style="margin-top:12px">
-    <div class="field" style="padding-top:0"><div class="field-head"><label for="x-name">Name</label></div><input id="x-name" class="input" data-x="name" value="${esc(d.name)}" placeholder="e.g. Magnesium vs. nothing"/></div>
-    <div class="field"><div class="field-head"><label for="x-goal">Hypothesis</label><span class="hint">goes into the AI export</span></div><textarea id="x-goal" class="input" data-x="goal" rows="2" placeholder="e.g. Magnesium raises my overnight HRV and deep sleep.">${esc(d.goal)}</textarea></div>
+    <div class="field" style="padding-top:0"><div class="field-head"><label for="x-name">Name</label></div><input id="x-name" class="input" data-x="name" value="${esc(d.name)}" placeholder="e.g. Mouth tape"/></div>
+    <div class="field"><div class="field-head"><label for="x-goal">Hypothesis</label><span class="hint">goes into the AI export</span></div><textarea id="x-goal" class="input" data-x="goal" rows="2" placeholder="e.g. Mouth taping raises my HRV and reduces dry mouth.">${esc(d.goal)}</textarea></div>
   </div>
 
   <p class="section-title">Testing period</p>
   <div class="card">
     <div class="field inline" style="padding-top:0"><div class="field-head"><label for="x-start">First night</label></div><input id="x-start" type="date" class="input short" style="width:160px" data-x="start" value="${d.start}"/></div>
-    <div class="field inline"><div class="field-head"><span class="lbl">Length</span><span class="hint">ends ${esc(fmtDate(addDays(d.start, d.nights - 1)))}</span></div>
+    <div class="field inline"><div class="field-head"><span class="lbl">Length</span><span class="hint">ends ${esc(fmtDate(lastDate(d)))}</span></div>
       <div class="stepper"><button data-action="x-nights" data-d="-1">−</button><output>${d.nights}</output><button data-action="x-nights" data-d="1">+</button></div></div>
-    <div class="filters" style="margin:4px 0 0">${[7, 14, 21, 28, 42, 56].map((n) => `<button class="${d.nights === n ? 'on' : ''}" data-action="x-nights-set" data-n="${n}">${n === 7 ? '1 week' : n % 7 === 0 ? `${n / 7} weeks` : n}</button>`).join('')}</div>
+    <div class="filters" style="margin:4px 0 0">${[8, 14, 21, 28, 42, 56].map((n) => `<button class="${d.nights === n ? 'on' : ''}" data-action="x-nights-set" data-n="${n}">${n % 7 === 0 ? `${n / 7} weeks` : `${n} nights`}</button>`).join('')}</div>
+    <div class="field inline"><div class="field-head"><label for="x-target">Target lights out</label><span class="hint">optional</span></div>
+      <div class="row" style="gap:6px"><input id="x-target" type="time" class="input short" style="width:120px" data-x="target" value="${esc(d.targetBedtime || '')}"/>${d.targetBedtime ? `<button class="icon-btn" data-action="x-target-clear" aria-label="Clear">${icon('x')}</button>` : ''}</div></div>
+    ${d.skips.length ? `<p class="small faint" style="margin:8px 0 0">Skipped: ${d.skips.map((x) => esc(fmtDate(x))).join(', ')} · <button class="link small" data-action="x-unskip-all">Undo skips</button></p>` : ''}
   </div>
 
   <p class="section-title">Conditions</p>
@@ -1055,7 +1345,19 @@ function expFormHTML() {
     ${d.scheme === 'blocks' ? `<div class="field inline" style="margin-top:8px"><div class="field-head"><span class="lbl">Nights per block</span></div><div class="stepper"><button data-action="x-block" data-d="-1">−</button><output>${d.blockLen}</output><button data-action="x-block" data-d="1">+</button></div></div>` : ''}
     ${d.scheme !== 'manual' ? `<div class="strip" style="margin-top:12px">${preview.map((s) => `<div class="night" style="width:40px;padding:8px 0"><span class="d">${s.i + 1}</span>${badge(s.cond, 'sm')}</div>`).join('')}${d.nights > 28 ? '<div class="night" style="width:40px;padding:8px 0"><span class="d">…</span></div>' : ''}</div>` : ''}
     ${d.scheme === 'balanced' ? `<button class="btn sm ghost" data-action="x-reshuffle">${icon('sparkle')} Reshuffle</button>` : ''}
-    ${hasData ? `<p class="small" style="color:var(--warn);margin:10px 2px 0">This experiment already has data — changing the schedule changes which condition past nights belong to.</p>` : ''}
+    ${hasEntries ? `<p class="small" style="color:var(--warn);margin:10px 2px 0">This experiment already has data — changing the schedule changes which condition past nights belong to.</p>` : ''}
+  </div>
+
+  <p class="section-title">Pre-bed checklist</p>
+  <div class="card">
+    ${d.checklist.map((c, i) => `<div class="row" style="margin-bottom:8px"><input class="input grow" data-x="check" data-i="${i}" value="${esc(c.text)}" placeholder="Checklist item"/><button class="icon-btn" data-action="x-del-check" data-i="${i}" aria-label="Remove">${icon('x')}</button></div>`).join('')}
+    <button class="btn sm ghost" data-action="x-add-check">${icon('plus')} Add item</button>
+  </div>
+
+  <p class="section-title">Ratings</p>
+  <div class="card">
+    <div class="field inline" style="padding:0"><div class="field-head"><span class="lbl">Quality & alertness scale</span></div>
+      <div class="seg" style="width:150px">${[5, 10].map((m) => `<button class="${d.scaleMax === m ? 'on' : ''}" data-action="x-scale" data-v="${m}">1–${m}</button>`).join('')}</div></div>
   </div>
 
   <p class="section-title">Data sources</p>
@@ -1069,14 +1371,15 @@ function expFormHTML() {
   <p class="section-title">Custom metrics</p>
   <div class="card">
     ${(d.custom || []).map((c, i) => `<div class="field" ${i === 0 ? 'style="padding-top:0"' : ''}>
-      <div class="row" style="margin-bottom:8px"><input class="input grow" data-x="c-label" data-i="${i}" value="${esc(c.label)}" placeholder="Name, e.g. Dream recall"/><button class="icon-btn" data-action="x-del-custom" data-i="${i}" aria-label="Remove">${icon('x')}</button></div>
-      <div class="row" style="gap:8px">
-        <div class="seg grow">${[['dec', 'Number'], ['scale', '1–10'], ['bool', 'Yes/No'], ['text', 'Text']].map(([t, l]) => `<button class="${c.type === t ? 'on' : ''}" data-action="x-c-type" data-i="${i}" data-v="${t}">${l}</button>`).join('')}</div>
-      </div>
+      <div class="row" style="margin-bottom:8px"><input class="input grow" data-x="c-label" data-i="${i}" value="${esc(c.label)}" placeholder="Name, e.g. Tape integrity"/><button class="icon-btn" data-action="x-del-custom" data-i="${i}" aria-label="Remove">${icon('x')}</button></div>
+      <div class="seg wrap">${ctypes.map(([t, l]) => `<button class="${c.type === t ? 'on' : ''}" data-action="x-c-type" data-i="${i}" data-v="${t}">${l}</button>`).join('')}</div>
+      ${c.type === 'choice' ? `<input class="input" style="margin-top:8px" data-x="c-options" data-i="${i}" value="${esc((c.options || []).join(', '))}" placeholder="Options, comma separated: Sealed, Loosened, Came off"/>` : ''}
       <div class="row" style="gap:8px;margin-top:8px">
         <div class="seg grow">${[['evening', 'Evening'], ['morning', 'Morning']].map(([t, l]) => `<button class="${c.when === t ? 'on' : ''}" data-action="x-c-when" data-i="${i}" data-v="${t}">${l}</button>`).join('')}</div>
         ${c.type === 'dec' ? `<input class="input" style="width:90px" data-x="c-unit" data-i="${i}" value="${esc(c.unit || '')}" placeholder="unit"/>` : ''}
       </div>
+      <div class="seg" style="margin-top:8px"><button class="${c.cond == null ? 'on' : ''}" data-action="x-c-cond" data-i="${i}" data-v="">Every night</button>${d.conditions.map((cc, j) => `<button class="${c.cond === j ? 'on' : ''}" data-action="x-c-cond" data-i="${i}" data-v="${j}">${LETTERS[j]} only</button>`).join('')}</div>
+      ${c.showIf ? `<p class="faint small" style="margin:6px 2px 0">Only asked when “${esc((d.custom.find((x) => x.id === c.showIf.id) || {}).label || '?')}” = ${esc(c.showIf.val)}</p>` : ''}
     </div>`).join('')}
     <button class="btn sm ghost" data-action="x-add-custom">${icon('plus')} Add metric</button>
   </div>
@@ -1087,8 +1390,7 @@ function expFormHTML() {
     <select class="input" data-x="primary">${primOpts.map((x) => `<option value="${x.key}" ${d.primary === x.key ? 'selected' : ''}>${esc(x.src.short)} · ${esc(x.f.label)}</option>`).join('')}</select>
   </div>
 
-  ${!draftIsNew ? `<p class="section-title">Danger zone</p><button class="btn ghost danger block" data-action="del-exp">${icon('trash')} Delete experiment</button>` : ''}
-  `;
+  ${!draftIsNew ? `<p class="section-title">Danger zone</p><button class="btn ghost danger block" data-action="del-exp">${icon('trash')} Delete experiment</button>` : ''}`;
 }
 
 /* =========================================================================
@@ -1098,54 +1400,74 @@ document.addEventListener('click', async (ev) => {
   const t = ev.target.closest('[data-tab],[data-action]'); if (!t) return;
   if (t.dataset.tab) { tab = t.dataset.tab; render(); window.scrollTo({ top: 0 }); return; }
   const a = t.dataset.action; const exp = activeExp();
+  const cur = (key) => entryOf(exp, editing.date).v[key];
   switch (a) {
     case 'experiments': openExperiments(); break;
     case 'close-sheet': closeSheet(); break;
     case 'open-night': openNight(t.dataset.date, t.dataset.focus); break;
     case 'filter': nightFilter = t.dataset.f; render(); break;
     case 'set-cond': {
-      const c = Number(t.dataset.c); const date = t.dataset.date; const s = schedule(exp).find((x) => x.date === date);
-      exp.overrides ||= {};
+      const c = Number(t.dataset.c); const date = t.dataset.date; const s = nightOf(exp, date);
       if (s && s.planned === c) delete exp.overrides[date]; else exp.overrides[date] = c;
-      save();
-      const seg = t.parentElement; $$('button', seg).forEach((b) => b.classList.toggle('on', b === t));
-      if (!sheetStack.length) render();
+      touch(exp); save();
+      if (editing) reopenNight(date); else render();
       break;
     }
-    case 'reset-cond': delete exp.overrides[t.dataset.date]; save(); closeSheet(true); render(); openNight(t.dataset.date); break;
+    case 'reset-cond': delete exp.overrides[t.dataset.date]; touch(exp); save(); reopenNight(t.dataset.date); break;
     case 'scale': {
       if (!editing) break;
       const key = t.dataset.key; const v = Number(t.dataset.val);
-      const cur = entryOf(exp, editing.date).v[key];
-      const nv = cur === v ? null : v; setVal(key, nv);
-      const host = t.parentElement;
-      $$('button', host).forEach((b) => { const x = Number(b.dataset.val); b.className = nv === x ? 'on' : nv != null && x < nv ? 'in' : ''; });
-      const hint = host.parentElement.querySelector('.hint'); if (hint) hint.textContent = nv != null ? `${nv}/${$$('button', host).at(-1).dataset.val}` : '';
+      const nv = cur(key) === v ? null : v; setVal(key, nv);
+      const host = t.parentElement; const labeled = host.classList.contains('labeled');
+      $$('button', host).forEach((b) => { const x = Number(b.dataset.val); b.className = nv === x ? 'on' : nv != null && x < nv && !labeled ? 'in' : ''; });
       break;
     }
     case 'step': {
       if (!editing) break;
-      const key = t.dataset.key; const cur = entryOf(exp, editing.date).v[key];
-      const d = Number(t.dataset.d);
-      let nv = cur == null ? (d > 0 ? 1 : 0) : cur + d;
+      const key = t.dataset.key; const c0 = cur(key); const d = Number(t.dataset.d);
       const max = Number(t.parentElement.querySelector('[data-max]')?.dataset.max || 99);
-      nv = clamp(nv, 0, max);
-      if (cur == null && d < 0) nv = 0;
+      const nv = c0 == null ? (d > 0 ? 1 : 0) : clamp(c0 + d, 0, max);
       setVal(key, nv);
       const out = t.parentElement.querySelector('output'); out.textContent = nv; out.classList.remove('empty');
       break;
     }
-    case 'choice': {
-      const key = t.dataset.key; const v = t.dataset.val;
+    case 'choice': case 'yn': {
       if (!editing) break;
-      const cur = entryOf(exp, editing.date).v[key];
-      const nv = cur === v ? null : v; setVal(key, nv);
+      const key = t.dataset.key; let v = t.dataset.val;
+      if (a === 'yn') v = v === 'Yes';
+      const nv = cur(key) === v ? null : v; setVal(key, nv);
       $$('button', t.parentElement).forEach((b) => b.classList.toggle('on', b === t && nv != null));
       break;
     }
-    case 'clear-night':
-      if (confirm('Clear everything logged for this night?')) { delete entriesOf(exp)[t.dataset.date]; save(true); closeSheet(); toast('Night cleared'); }
+    case 'check': case 'cap': {
+      if (!editing) break;
+      const nv = !cur(t.dataset.key); setVal(t.dataset.key, nv || null); t.classList.toggle('on', nv);
       break;
+    }
+    case 'fill-prev': {
+      const date = t.dataset.date; const prev = prevEveningNight(exp, date);
+      if (!prev) break;
+      const pv = peekEntry(exp, prev.date).v; const e = entryOf(exp, date); let n = 0;
+      for (const [k, v] of Object.entries(pv)) if (/^(evening|room)\./.test(k) && !hasVal(e.v[k])) { e.v[k] = v; n++; }
+      e.updated = nowISO(); save();
+      reopenNight(date);
+      toast(n ? `Copied ${n} values from ${fmtDate(prev.date, { weekday: 'short' })}` : 'Already filled in');
+      break;
+    }
+    case 'clear-night': {
+      if (!(await confirmDialog({ title: 'Delete this night’s log?', text: 'Everything logged for this night is removed.' }))) break;
+      entriesOf(exp)[t.dataset.date] = { v: {}, updated: nowISO() }; save(true); closeSheet(); toast('Night deleted');
+      break;
+    }
+    case 'skip-night': {
+      const date = t.dataset.date;
+      if (!(await confirmDialog({ title: `Skip ${fmtDate(date)}?`, text: 'This night and every later night move one day later. You can undo it in Edit experiment.', ok: 'Skip night', danger: false }))) break;
+      exp.skips = [...new Set([...(exp.skips || []), date])].sort(); delete exp.overrides[date]; touch(exp); save(true); closeSheet(); toast('Night skipped — schedule shifted');
+      break;
+    }
+    case 'unskip': exp.skips = (exp.skips || []).filter((x) => x !== t.dataset.date); touch(exp); save(true); render(); break;
+    case 'add-night': exp.nights += 1; touch(exp); save(true); render(); toast(`Added night ${exp.nights} · ${fmtDate(lastDate(exp))}`); break;
+
     /* experiments */
     case 'activate': S.activeId = t.dataset.id; save(true); refreshExperimentsSheet(); render(); toast('Switched experiment'); break;
     case 'edit-exp': openExpEditor(S.experiments.find((e) => e.id === t.dataset.id), false); break;
@@ -1157,23 +1479,25 @@ document.addEventListener('click', async (ev) => {
     }
     case 'dup-exp': {
       const src = activeExp(); const copy = JSON.parse(JSON.stringify(src));
-      Object.assign(copy, { id: uid(), name: `${src.name} (2)`, start: todayISO(), overrides: {}, seed: Math.floor(Math.random() * 2 ** 31), created: new Date().toISOString() });
+      Object.assign(copy, { id: uid(), name: `${src.name} (2)`, start: todayISO(), overrides: {}, skips: [], seed: Math.floor(Math.random() * 2 ** 31), created: nowISO() });
       closeSheet(true); openExpEditor(copy, true); break;
     }
     case 'save-exp': {
       if (!draft.name.trim()) { toast('Give it a name', 'x'); return; }
       if (draft.conditions.some((c) => !c.label.trim())) { toast('Name every condition', 'x'); return; }
+      draft.checklist = draft.checklist.filter((c) => c.text.trim());
+      draft.custom = draft.custom.filter((c) => c.label.trim());
+      touch(draft);
       const i = S.experiments.findIndex((e) => e.id === draft.id);
       if (i >= 0) S.experiments[i] = draft; else S.experiments.unshift(draft);
       S.activeId = draft.id; const wasNew = draftIsNew; save(true);
-      closeSheet(true); draft = null;
-      while (sheetStack.length) closeSheet(true);
+      draft = null; while (sheetStack.length) closeSheet(true);
       tab = 'today'; render(); toast(wasNew ? 'Experiment created' : 'Saved');
       break;
     }
     case 'del-exp': {
-      if (!confirm(`Delete “${draft.name}” and all its nights? This can't be undone.`)) return;
-      S.experiments = S.experiments.filter((e) => e.id !== draft.id); delete S.entries[draft.id];
+      if (!(await confirmDialog({ title: `Delete “${draft.name}”?`, text: 'The experiment and all its nights are removed (also from synced devices).' }))) return;
+      S.experiments = S.experiments.filter((e) => e.id !== draft.id); delete S.entries[draft.id]; S.deleted[draft.id] = nowISO();
       if (S.activeId === draft.id) S.activeId = S.experiments[0]?.id || null;
       save(true); draft = null; while (sheetStack.length) closeSheet(true); render(); toast('Deleted'); break;
     }
@@ -1181,20 +1505,50 @@ document.addEventListener('click', async (ev) => {
     case 'x-nights-set': draft.nights = Number(t.dataset.n); rerenderExpForm(); break;
     case 'x-block': draft.blockLen = clamp(draft.blockLen + Number(t.dataset.d), 1, 60); rerenderExpForm(); break;
     case 'x-scheme': draft.scheme = t.dataset.v; rerenderExpForm(); break;
+    case 'x-scale': draft.scaleMax = Number(t.dataset.v); rerenderExpForm(); break;
+    case 'x-target-clear': draft.targetBedtime = ''; fixPrimary(); rerenderExpForm(); break;
+    case 'x-unskip-all': draft.skips = []; rerenderExpForm(); break;
     case 'x-reshuffle': draft.seed = Math.floor(Math.random() * 2 ** 31); draft.overrides = {}; rerenderExpForm(); break;
     case 'x-add-cond': if (draft.conditions.length < COND_MAX) draft.conditions.push({ label: '', desc: '' }); rerenderExpForm(); break;
-    case 'x-del-cond': draft.conditions.splice(Number(t.dataset.i), 1); draft.overrides = {}; rerenderExpForm(); break;
-    case 'x-add-custom': (draft.custom ||= []).push({ id: uid(), label: '', type: 'dec', unit: '', when: 'morning' }); rerenderExpForm(); break;
-    case 'x-del-custom': draft.custom.splice(Number(t.dataset.i), 1); rerenderExpForm(); break;
-    case 'x-c-type': draft.custom[Number(t.dataset.i)].type = t.dataset.v; rerenderExpForm(); break;
-    case 'x-c-when': draft.custom[Number(t.dataset.i)].when = t.dataset.v; rerenderExpForm(); break;
+    case 'x-del-cond': {
+      const i = Number(t.dataset.i); draft.conditions.splice(i, 1); draft.overrides = {};
+      for (const c of draft.custom) if (c.cond === i) c.cond = null; else if (c.cond > i) c.cond--;
+      rerenderExpForm(); break;
+    }
+    case 'x-add-check': draft.checklist.push({ id: uid(), text: '' }); rerenderExpForm(); $$('[data-x="check"]').at(-1)?.focus(); break;
+    case 'x-del-check': draft.checklist.splice(Number(t.dataset.i), 1); rerenderExpForm(); break;
+    case 'x-add-custom': draft.custom.push({ id: uid(), label: '', type: 'dec', unit: '', when: 'morning', cond: null }); rerenderExpForm(); break;
+    case 'x-del-custom': {
+      const [gone] = draft.custom.splice(Number(t.dataset.i), 1);
+      for (const c of draft.custom) if (c.showIf?.id === gone.id) delete c.showIf;
+      fixPrimary(); rerenderExpForm(); break;
+    }
+    case 'x-c-type': draft.custom[Number(t.dataset.i)].type = t.dataset.v; fixPrimary(); rerenderExpForm(); break;
+    case 'x-c-when': draft.custom[Number(t.dataset.i)].when = t.dataset.v; fixPrimary(); rerenderExpForm(); break;
+    case 'x-c-cond': draft.custom[Number(t.dataset.i)].cond = t.dataset.v === '' ? null : Number(t.dataset.v); rerenderExpForm(); break;
+
+    /* sync */
+    case 'sync-on': S.sync = { key: newSyncCode(), last: null }; save(true); setSyncState('idle'); refreshExperimentsSheet(); await syncNow(true); refreshExperimentsSheet(); break;
+    case 'sync-now': await syncNow(true); refreshExperimentsSheet(); break;
+    case 'copy-code': await copyText(S.sync.key); break;
+    case 'sync-off':
+      if (!(await confirmDialog({ title: 'Turn off sync here?', text: 'Data stays on this device and in the cloud. You can re-link with the same code later.', ok: 'Turn off', danger: false }))) break;
+      S.sync = null; setSyncState('off'); save(true); refreshExperimentsSheet(); render(); break;
+    case 'link-device': {
+      const code = (prompt('Enter the sync code from your other device:') || '').trim();
+      if (!code) break;
+      if (!/^[A-Za-z0-9_-]{16,64}$/.test(code)) { toast('That code doesn’t look right', 'x'); break; }
+      S.sync = { key: code, last: null }; save(true); setSyncState('idle');
+      await syncNow(true); refreshExperimentsSheet(); render(); break;
+    }
+
     /* export */
     case 'share': await shareExport(exp); break;
     case 'copy': await copyText(buildMarkdown(exp)); break;
     case 'dl-md': download(`sleep-ab-${slug(exp.name)}-${todayISO()}.md`, buildMarkdown(exp), 'text/markdown'); break;
     case 'dl-csv': download(`sleep-ab-${slug(exp.name)}-${todayISO()}.csv`, buildCSV(exp), 'text/csv'); break;
     case 'dl-json': download(`sleep-ab-${slug(exp.name)}-${todayISO()}.json`, buildJSON(exp), 'application/json'); break;
-    case 'backup': download(`sleep-ab-backup-${todayISO()}.json`, JSON.stringify({ app: 'Sleep A/B Logger', backup: 1, ...S }, null, 2), 'application/json'); toast('Backup saved'); break;
+    case 'backup': download(`sleep-ab-backup-${todayISO()}.json`, JSON.stringify({ app: 'Sleep A/B Logger', backup: 2, experiments: S.experiments, entries: S.entries, deleted: S.deleted, activeId: S.activeId }, null, 2), 'application/json'); toast('Backup saved'); break;
     case 'import': importBackup(); break;
   }
 });
@@ -1216,7 +1570,6 @@ document.addEventListener('change', (ev) => {
   const t = ev.target;
   if (t.dataset.opt) { exportOpts[t.dataset.opt] = t.checked; render(); return; }
   if (t.dataset.x && draft) return onDraftInput(t, true);
-  if (t.dataset.type === 'bool' && editing) return setVal(t.dataset.key, t.checked);
   if (t.dataset.type === 'time' && editing) return setVal(t.dataset.key, t.value || null);
 });
 
@@ -1225,18 +1578,21 @@ function onDraftInput(t, isChange) {
   switch (x) {
     case 'name': draft.name = t.value; break;
     case 'goal': draft.goal = t.value; break;
-    case 'start': if (t.value) { draft.start = t.value; if (isChange) rerenderExpForm(); } break;
+    case 'start': if (t.value) { draft.start = t.value; draft.skips = draft.skips.filter((s) => s >= t.value); if (isChange) rerenderExpForm(); } break;
+    case 'target': draft.targetBedtime = t.value || ''; if (isChange) { fixPrimary(); rerenderExpForm(); } break;
     case 'cond-label': draft.conditions[i].label = t.value; break;
     case 'cond-desc': draft.conditions[i].desc = t.value; break;
+    case 'check': draft.checklist[i].text = t.value; break;
     case 'c-label': draft.custom[i].label = t.value; if (isChange) rerenderExpForm(); break;
     case 'c-unit': draft.custom[i].unit = t.value; break;
+    case 'c-options': draft.custom[i].options = t.value.split(',').map((s) => s.trim()).filter(Boolean); if (isChange) rerenderExpForm(); break;
     case 'source': if (isChange) { draft.sources[t.dataset.s] = t.checked; fixPrimary(); rerenderExpForm(); } break;
     case 'field': if (isChange) { draft.fields[t.dataset.k] = t.checked; fixPrimary(); rerenderExpForm(); } break;
     case 'primary': draft.primary = t.value; break;
   }
 }
 function fixPrimary() {
-  const opts = activeFields(draft).filter((x) => NUMERIC.has(x.f.type) && x.src.when !== 'evening');
+  const opts = [...activeFields(draft, 'morning').filter((x) => NUMERIC.has(x.f.type) || x.f.type === 'bool'), ...derivedFields(draft)];
   if (!opts.some((o) => o.key === draft.primary)) draft.primary = opts[0]?.key || null;
 }
 
@@ -1247,15 +1603,15 @@ function importBackup() {
     try {
       const d = JSON.parse(await f.text());
       if (d.backup && Array.isArray(d.experiments)) {
-        // merge: incoming wins per experiment id
-        for (const e of d.experiments) { const i = S.experiments.findIndex((x) => x.id === e.id); if (i >= 0) S.experiments[i] = e; else S.experiments.push(e); }
-        Object.assign(S.entries, d.entries || {});
+        for (const e of d.experiments) { const i = S.experiments.findIndex((x) => x.id === e.id); if (i >= 0) S.experiments[i] = migrate(e); else S.experiments.push(migrate(e)); }
+        for (const [id, dates] of Object.entries(d.entries || {})) S.entries[id] = { ...(S.entries[id] || {}), ...dates };
         S.activeId = S.activeId || d.activeId || S.experiments[0]?.id;
       } else if (d.experiment && d.entries) {
-        const e = d.experiment; const i = S.experiments.findIndex((x) => x.id === e.id);
+        const e = migrate(d.experiment); const i = S.experiments.findIndex((x) => x.id === e.id);
         if (i >= 0) S.experiments[i] = e; else S.experiments.push(e);
         S.entries[e.id] = d.entries; S.activeId = e.id;
       } else throw new Error('Unknown file');
+      S.experiments.forEach(touch);
       save(true); while (sheetStack.length) closeSheet(true); render(); toast('Data restored');
     } catch (e) { toast('That file could not be read', 'x'); }
   };
@@ -1273,9 +1629,13 @@ document.addEventListener('pointerout', (e) => { if (e.target.closest?.('[data-t
 document.addEventListener('pointerdown', (e) => { const el = e.target.closest?.('[data-tip]'); if (el) showTip(el); else tip.classList.remove('show'); });
 window.addEventListener('scroll', () => tip.classList.remove('show'), { passive: true });
 
-/* keep "today" fresh when app returns from background */
+/* refresh on return from background; sync on open/close */
 let lastDay = todayISO();
-document.addEventListener('visibilitychange', () => { if (!document.hidden && todayISO() !== lastDay) { lastDay = todayISO(); if (!sheetStack.length) render(); } });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { clearTimeout(saveTimer); writeLocal(); if (S.sync?.key && syncTimer) syncNow(); return; }
+  if (todayISO() !== lastDay) { lastDay = todayISO(); if (!sheetStack.length) render(); }
+  if (S.sync?.key) syncNow();
+});
 
 /* service worker */
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
@@ -1291,3 +1651,4 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 
 if (!S.activeId && S.experiments[0]) S.activeId = S.experiments[0].id;
 render();
+if (S.sync?.key) syncNow();

@@ -229,6 +229,7 @@ button.list-row:active { background: rgba(255,255,255,0.04); }
 .input.num { text-align: right; padding-right: 58px; }
 .input-wrap .unit { position: absolute; right: 14px; color: var(--text-3); font-size: 14px; pointer-events: none; }
 .input.short { width: 132px; }
+input[type="time"].input.short { width: 150px; }
 textarea.input { height: auto; min-height: 92px; padding: 12px 14px; resize: vertical; line-height: 1.45; font-size: 16px; }
 input[type="time"].input, input[type="date"].input { text-align: left; color-scheme: dark; min-width: 0; }
 input[type="time"].input::-webkit-date-and-time-value, input[type="date"].input::-webkit-date-and-time-value { text-align: left; }
@@ -319,7 +320,7 @@ input[type="time"].input::-webkit-date-and-time-value, input[type="date"].input:
 .chart .hit { fill: transparent; cursor: pointer; }
 .chart .conn { stroke: rgba(255,255,255,0.18); stroke-width: 1.5; fill: none; }
 .legend { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 10px; font-size: 13px; color: var(--text-2); }
-.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend > span { display: inline-flex; align-items: center; gap: 6px; }
 .metric-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .metric-head h3 { margin: 0; font-size: 16px; font-weight: 650; }
 .metric-head .src { font-size: 12px; color: var(--text-3); }
@@ -399,3 +400,61 @@ ol.steps b { color: var(--text); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- v2: dialog, checklist, chips, sync ---------- */
+.is-hidden { display: none !important; }
+svg.i.sm { width: 15px; height: 15px; }
+.icon-btn { position: relative; }
+.sync-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--text-3); flex: none; display: inline-block; transition: background 0.3s; }
+.icon-btn .sync-dot { position: absolute; top: 1px; right: 1px; box-shadow: 0 0 0 2px var(--bg); }
+.sync-dot.ok { background: var(--good); }
+.sync-dot.busy { background: var(--ui); animation: pulse 1s ease-in-out infinite; }
+.sync-dot.error { background: var(--warn); }
+.sync-dot.off { display: none; }
+@keyframes pulse { 50% { opacity: 0.35; } }
+.code-box { display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 14px; border-radius: 13px; background: rgba(0,0,0,0.28); border: 1px solid var(--line); }
+.code-box code { flex: 1; min-width: 0; overflow-wrap: anywhere; font: 12px/1.4 ui-monospace, "SF Mono", Menlo, monospace; color: var(--text-2); user-select: all; -webkit-user-select: all; }
+
+.dialog-wrap { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; padding: 24px; background: rgba(3,5,12,0); transition: background 0.2s; }
+.dialog-wrap.open { background: rgba(3,5,12,0.62); }
+.dialog { width: 100%; max-width: 340px; padding: 22px 18px 18px; border-radius: 22px; background: #171c30; border: 1px solid var(--line-2); box-shadow: 0 24px 60px rgba(0,0,0,0.5); transform: scale(0.94); opacity: 0; transition: transform 0.22s var(--ease), opacity 0.2s; text-align: center; }
+.dialog-wrap.open .dialog { transform: none; opacity: 1; }
+.dialog h3 { margin: 0 0 6px; font-size: 18px; font-weight: 700; }
+.dialog p { margin: 0 0 18px; color: var(--text-2); font-size: 14px; line-height: 1.45; }
+.btn.danger-fill { background: var(--bad); color: #fff; border-color: transparent; }
+
+.check-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 11px 0; border-top: 1px solid var(--line); font-size: 15px; color: var(--text-2); transition: color 0.2s; }
+.check-row:first-child { border-top: 0; padding-top: 0; }
+.check-row:last-child { padding-bottom: 0; }
+.check-row .box { width: 26px; height: 26px; flex: none; border-radius: 8px; display: grid; place-items: center; box-shadow: 0 0 0 1.5px var(--line-2) inset; color: transparent; transition: background 0.2s, color 0.2s, box-shadow 0.2s; }
+.check-row .box svg { width: 16px; height: 16px; stroke-width: 3; }
+.check-row.on { color: var(--text); }
+.check-row.on .box { background: var(--good); color: #0b0e1a; box-shadow: none; }
+.check-row:active .box { transform: scale(0.9); }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.tchip { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 14px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--text-2); background: rgba(255,255,255,0.05); border: 1px solid var(--line); transition: background 0.2s, color 0.2s; }
+.tchip svg { width: 17px; height: 17px; }
+.tchip.on { background: rgba(79,209,139,0.16); border-color: rgba(79,209,139,0.45); color: var(--text); }
+.tchip.on svg { color: var(--good); }
+.chip.tib { flex: none; font-variant-numeric: tabular-nums; }
+
+.scale.labeled button { height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1.1; }
+.scale.labeled button small { font-size: 10.5px; font-weight: 600; opacity: 0.8; }
+.seg.wrap { flex-wrap: wrap; }
+.seg.wrap button { flex: 1 0 28%; }
+.seg.yn { width: 132px; flex: none; }
+
+.part-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 28px 4px 4px; }
+.part-title > div { display: flex; flex-direction: column; gap: 2px; }
+.part-title b { display: inline-flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 750; letter-spacing: -0.01em; }
+.part-title b svg { width: 20px; height: 20px; color: var(--ui); }
+.part-title .faint { font-size: 13px; }
+
+.list-row .s.note { font-style: italic; color: var(--text-2); margin-top: 3px; }
+.bars { display: grid; gap: 10px; margin: 12px 0 4px; }
+.bar-row { display: grid; grid-template-columns: 22px 1fr 78px; align-items: center; gap: 10px; }
+.bar-track { height: 10px; border-radius: 6px; background: rgba(255,255,255,0.07); overflow: hidden; }
+.bar-track i { display: block; height: 100%; border-radius: 6px; transition: width 0.6s var(--ease); }
+.bar-row .num { text-align: right; font-weight: 700; font-size: 15px; }
+.bar-row .num small { font-weight: 500; color: var(--text-3); font-size: 11px; }

@@ -273,6 +273,7 @@ function migrate(e) {
 }
 S.experiments.forEach(migrate);
 S.deleted ||= {};
+S.prefs ||= { h10App: 'ios', appleApp: 'healthsave' };
 
 /* ---------- fields of an experiment ---------- */
 const CUSTOM_SRC = { id: 'custom', name: 'Custom', short: 'Custom', icon: 'sliders' };
@@ -873,6 +874,130 @@ function confounderCard(exp) {
 }
 
 /* ---------- export view ---------- */
+/* =========================================================================
+   Collecting device files (guide + naming scheme)
+   ========================================================================= */
+const FILE_EXT = { h10: 'csv', video: 'mov' };
+const fileBase = (exp, s) => `N${pad(s.i + 1)}_${s.date}_${s.cond == null ? 'X' : LETTERS[s.cond]}`;
+const fileName = (exp, s, src) => `${fileBase(exp, s)}_${src}.${FILE_EXT[src] || 'csv'}`;
+const folderName = (exp) => `SleepAB_${slug(exp.name)}`;
+const appleFile = (exp) => `apple_health_${schedule(exp)[0]?.date || exp.start}_to_${addDays(lastDate(exp), 1)}.csv`;
+const H10_APPS = {
+  ios: { name: 'iPhone app', full: 'an iPhone RR logger (ECG Logger for Polar H10, EphorPolar, HRV Logger…)', rr: true },
+  psl: { name: 'Android', full: 'Polar Sensor Logger (Android)', rr: true },
+  flow: { name: 'Flow', full: 'Polar Flow / Polar Beat', rr: false },
+  other: { name: 'Other', full: 'another H10 app', rr: true },
+};
+const APPLE_APPS = {
+  healthsave: { name: 'HealthSave', full: 'HealthSave (CSV export)' },
+  health: { name: 'Health app', full: 'the Health app’s “Export All Health Data” (export.zip / export.xml)' },
+};
+function guideSteps(exp) {
+  const sch = schedule(exp); const first = sch[0]?.date || exp.start; const end = addDays(lastDate(exp), 1);
+  const ex = sch.find((x) => x.date === nightRefs().tonight) || sch[0];
+  const exH10 = ex ? fileName(exp, ex, 'h10') : 'N01_…_h10.csv';
+  const out = [];
+  if (exp.sources.h10) {
+    const app = S.prefs.h10App;
+    const steps = {
+      ios: [
+        'At lights out: wet the strap electrodes, strap on snug, start a recording in your logger app with <b>RR intervals</b> on (ECG is optional and makes huge files).',
+        'Phone on the charger and allowed to keep the app running — test one night first, some apps stop when the screen locks.',
+        `In the morning: stop, export / share the RR file (CSV or TXT) to <b>Files → ${esc(folderName(exp))}</b> and rename it like <code>${esc(exH10)}</code>.`,
+      ],
+      psl: [
+        'At lights out: wet the strap, connect the H10 in Polar Sensor Logger, enable <b>HR + RR</b> (ECG/ACC optional — large files), start logging.',
+        'Phone on the charger; keep the app in the foreground or allow background activity.',
+        `In the morning: stop, share the generated RR/HR files to your experiment folder and rename like <code>${esc(exH10)}</code>.`,
+      ],
+      flow: [
+        '<span style="color:var(--warn)">Heads-up:</span> Polar’s RR-interval (HRV) export is not available for sessions recorded with the Flow/Beat phone app or from the H10’s internal memory — you get heart rate only. For HRV, use a logger app instead.',
+        'Record the night as a session; in the morning sync it.',
+        `On <b>flow.polar.com</b> → Diary → open the session → <b>Export session → CSV</b>, save and rename like <code>${esc(exH10)}</code>.`,
+      ],
+      other: [
+        'Record the whole night with <b>RR intervals</b> if your app offers them (that is what HRV is computed from).',
+        `In the morning export the raw file (CSV/TXT/FIT) and rename it like <code>${esc(exH10)}</code>.`,
+      ],
+    }[app];
+    out.push({ id: 'h10', icon: 'pulse', title: 'Polar H10', sub: H10_APPS[app].full, pick: ['h10App', H10_APPS], steps: [...steps, 'Tap <b>Polar H10</b> under “Captured” in that night’s log.'] });
+  }
+  if (exp.sources.apple) {
+    const app = S.prefs.appleApp;
+    const steps = app === 'healthsave' ? [
+      'Nightly: Apple Watch on, charged, sleep tracking on. Nothing to export each morning.',
+      `At the end (or weekly as a backup): open <b>HealthSave</b>, choose the period <b>${esc(first)}</b> to <b>${esc(end)}</b>.`,
+      'Select: <b>Sleep analysis</b> (stages), <b>Heart rate variability</b>, <b>Resting heart rate</b>, <b>Heart rate</b>, <b>Respiratory rate</b>, <b>Sleeping wrist temperature</b>, <b>Blood oxygen</b>.',
+      `Export as <b>CSV</b> → Save to Files → your experiment folder (e.g. <code>${esc(appleFile(exp))}</code>). One export covers all nights — the AI splits it by night.`,
+    ] : [
+      'Nightly: Apple Watch on, charged, sleep tracking on.',
+      'At the end: Health app → your profile picture → <b>Export All Health Data</b> → save <code>export.zip</code> into your experiment folder.',
+      'It is often hundreds of MB: fine for an agent that can run code, but many chat apps reject it — a CSV export app (HealthSave) is easier there.',
+    ];
+    out.push({ id: 'apple', icon: 'watch', title: 'Apple Watch / Health', sub: APPLE_APPS[app].full, pick: ['appleApp', APPLE_APPS], steps });
+  }
+  if (exp.sources.video) {
+    out.push({ id: 'video', icon: 'video', title: 'Time-lapse video', sub: 'iPhone Camera → Time-lapse', steps: [
+      'At lights out: phone on a stand facing you, on the charger, Do Not Disturb, Camera → <b>Time-lapse</b> → record.',
+      'In the morning: scrub through it (a whole night becomes ~30–40 s) and type what you see into <b>What the video shows</b> — e.g. “mouth open ~03:00, restless 04–05”. That text is what most AIs will actually use.',
+      `Optional: Save to Files and rename like <code>${esc(ex ? fileName(exp, ex, 'video') : 'N01_…_video.mov')}</code>, or keep 2–3 screenshots of key moments. Most AI chats can’t watch video; screenshots work everywhere.`,
+    ] });
+  }
+  return out;
+}
+function viewCollect(exp) {
+  const sch = schedule(exp); const { tonight } = nightRefs();
+  const devs = DEVICE_SOURCES.filter((d) => exp.sources[d.id]);
+  const past = sch.filter((s) => s.date <= tonight);
+  const guides = guideSteps(exp);
+  const missing = past.reduce((n, s) => n + devs.filter((d) => !peekEntry(exp, s.date)?.v?.[`cap.${d.id}`]).length, 0);
+  const table = devs.length && past.length ? `
+    <table class="t files"><thead><tr><th>Night</th>${devs.map((d) => `<th>${icon(d.icon, 'i sm')}</th>`).join('')}</tr></thead>
+    <tbody>${past.map((s) => { const v = peekEntry(exp, s.date)?.v || {}; return `<tr><td><span class="row" style="gap:8px">${badge(s.cond, 'sm')}<span>N${s.i + 1} · ${esc(fmtDate(s.date, { day: 'numeric', month: 'short' }))}</span></span></td>${devs.map((d) => `<td>${v[`cap.${d.id}`] ? `<span class="ok">${icon('check', 'i sm')}</span>` : '<span class="faint">–</span>'}</td>`).join('')}</tr>`; }).join('')}</tbody></table>
+    <p class="faint small" style="margin:10px 0 0">${missing ? `${missing} recording${missing === 1 ? '' : 's'} not marked as captured yet — tap the chips in each night’s log.` : 'Every recording so far is marked as captured.'}</p>` : '';
+  return `
+    <p class="section-title">Collect your device files</p>
+    <div class="card">
+      <p class="muted small" style="margin:0 0 12px">H10, Apple Watch and video stay in their own apps — this log is the glue. Keep everything in one Files folder, named by night, and the AI can line it all up.</p>
+      <div class="code-box"><code>${esc(folderName(exp))}/<br/>${esc(sch[0] ? fileBase(exp, sch[0]) : 'N01')}_h10.csv … ${exp.sources.apple ? `<br/>${esc(appleFile(exp))}` : ''}</code><button class="btn sm" data-action="copy-fnames">${icon('copy')} Names</button></div>
+      ${table ? `<div style="margin-top:14px">${table}</div>` : ''}
+    </div>
+    ${guides.map((g) => `<div class="card guide"><details ${g.id === 'h10' ? '' : ''}>
+      <summary><span class="src-ico">${icon(g.icon)}</span><span class="grow"><b>${esc(g.title)}</b><small>${esc(g.sub)}</small></span><span class="chev">${icon('chev')}</span></summary>
+      ${g.pick ? `<div class="seg" style="margin-top:14px">${Object.entries(g.pick[1]).map(([k, a]) => `<button class="${S.prefs[g.pick[0]] === k ? 'on' : ''}" data-action="pref" data-k="${g.pick[0]}" data-v="${k}">${esc(a.name)}</button>`).join('')}</div>` : ''}
+      <ol class="steps">${g.steps.map((x) => `<li>${x}</li>`).join('')}</ol></details></div>`).join('')}
+    <div class="card guide"><details>
+      <summary><span class="src-ico">${icon('share')}</span><span class="grow"><b>Send it to the AI</b><small>One bundle, one message</small></span><span class="chev">${icon('chev')}</span></summary>
+      <ol class="steps">
+        <li>In the Files app create the folder <code>${esc(folderName(exp))}</code> (once).</li>
+        <li>Tap <b>Share for AI</b> above → <b>Save to Files</b> → that folder (the .md has the prompt, design and every night; the .csv is the table).</li>
+        <li>Check the table above — every captured night should have its file in the folder.</li>
+        <li><b>Chat app</b> (Claude, ChatGPT…): attach the .md plus the device files and send. <b>Agent</b> (Claude Code, Codex…): give it the whole folder, or long-press the folder → <b>Compress</b> and upload the zip.</li>
+      </ol></details></div>`;
+}
+function filesSection(exp) {
+  const devs = DEVICE_SOURCES.filter((d) => exp.sources[d.id] && d.id !== 'apple');
+  const ex = schedule(exp)[0];
+  const lines = [`Device files are named \`N<night>_<date_bed>_<condition>_<source>.<ext>\` (e.g. \`${ex ? fileName(exp, ex, devs[0]?.id || 'h10') : 'N01_2026-01-01_A_h10.csv'}\`); if a name doesn't follow this, match the file by the timestamps inside it.${exp.sources.apple ? ` Apple Health is a single export for the whole period${S.prefs.appleApp === 'healthsave' ? ` (\`${appleFile(exp)}\` or similar)` : ' (`export.zip`)'}.` : ''} \`captured_*\` = no means no file is expected for that night.`];
+  if (devs.length) {
+    lines.push('', `| night | date_bed | condition | ${devs.map((d) => `${d.id} file (captured?)`).join(' | ')} |`, `|---|---|---|${devs.map(() => '---').join('|')}|`);
+    for (const { s, e } of exportRows(exp)) {
+      const v = e?.v || {};
+      lines.push(`| ${s.i + 1} | ${s.date} | ${s.cond == null ? '?' : LETTERS[s.cond]} | ${devs.map((d) => `${fileName(exp, s, d.id)} (${v[`cap.${d.id}`] ? 'yes' : 'no'})`).join(' | ')} |`);
+    }
+  }
+  return lines.join('\n');
+}
+function fileNameList(exp) {
+  const lines = [`${folderName(exp)}/`];
+  for (const s of schedule(exp)) {
+    if (exp.sources.h10) lines.push(`  ${fileName(exp, s, 'h10')}`);
+    if (exp.sources.video) lines.push(`  ${fileName(exp, s, 'video')}`);
+  }
+  if (exp.sources.apple) lines.push(`  ${S.prefs.appleApp === 'health' ? 'export.zip' : appleFile(exp)}`);
+  return lines.join('\n');
+}
+
 const exportOpts = { notes: true, empty: false };
 function viewExport(exp) {
   const sch = schedule(exp);
@@ -896,17 +1021,9 @@ function viewExport(exp) {
       <div class="field inline"><div class="field-head"><span class="lbl">Include notes</span></div><label class="switch"><input type="checkbox" data-opt="notes" ${exportOpts.notes ? 'checked' : ''}/><span></span></label></div>
       <div class="field inline"><div class="field-head"><span class="lbl">Include unlogged nights</span></div><label class="switch"><input type="checkbox" data-opt="empty" ${exportOpts.empty ? 'checked' : ''}/><span></span></label></div>
     </div>
-    <div class="card">
-      <h2>How to analyse</h2>
-      <ol class="steps">
-        <li>Tap <b>Share for AI</b> and pick ChatGPT, Claude or Files. It contains the analysis prompt, the design and every night.</li>
-        ${exp.sources.h10 ? '<li>Attach your <b>Polar H10</b> exports (RR-interval / HR CSV from Polar Sensor Logger, Polar Flow, Elite HRV…).</li>' : ''}
-        ${exp.sources.apple ? '<li>Attach your <b>Apple Health</b> export: Health app → profile picture → <b>Export All Health Data</b> (or a sleep CSV from an export app).</li>' : ''}
-        ${exp.sources.video ? '<li>Attach the <b>time-lapse videos</b> (or screenshots) — keep the date in the file name, e.g. <code>2026-12-06.mov</code>.</li>' : ''}
-        <li>Send. The prompt tells the AI how to match every file to its night.</li>
-      </ol>
-    </div>
-    <div class="card"><details><summary>Preview export</summary><pre class="preview">${esc(md)}</pre></details></div>`;
+    ${viewCollect(exp)}
+    <p class="section-title">Preview</p>
+    <div class="card"><details><summary>Show the export text</summary><pre class="preview">${esc(md)}</pre></details></div>`;
 }
 
 /* =========================================================================
@@ -1002,7 +1119,7 @@ _Exported ${new Date().toLocaleString()} from Sleep A/B Logger._
 You are an expert in sleep science, HRV and n-of-1 (single-subject) experiments. Analyse my personal sleep experiment below.
 
 **Files I may attach alongside this text**
-${exp.sources.h10 ? '- **Polar H10** recordings (RR intervals and/or heart rate, CSV/TXT). Compute nightly HRV (RMSSD, ln RMSSD, SDNN), resting HR and HR dips yourself from the raw RR data where possible; prefer that over the hand-typed values in the table, but use them to cross-check. Flag artefacts (strap contact loss, ectopic beats).\n' : ''}${exp.sources.apple ? `- **Apple Health export** (\`export.zip\` → \`export.xml\`, or CSVs). Relevant types: \`HKCategoryTypeIdentifierSleepAnalysis\` (InBed, AsleepCore, AsleepDeep, AsleepREM, Awake), \`HKQuantityTypeIdentifierHeartRateVariabilitySDNN\`, \`HKQuantityTypeIdentifierRestingHeartRate\`, \`HKQuantityTypeIdentifierRespiratoryRate\`, \`HKQuantityTypeIdentifierAppleSleepingWristTemperature\`, \`HKQuantityTypeIdentifierOxygenSaturation\`, \`HKQuantityTypeIdentifierHeartRate\`. Only use records between ${sch[0]?.date || exp.start} and ${addDays(last, 1)}.\n` : ''}${exp.sources.video ? '- **Time-lapse videos** of the night (or frames from them), named by date. Note mouth opening, sleep position changes, restlessness and disturbances with approximate times, and relate them to the condition and the HR/HRV data.\n' : ''}- If no files are attached, analyse the table alone.
+${exp.sources.h10 ? `- **Polar H10** recordings from ${H10_APPS[S.prefs.h10App].full}${H10_APPS[S.prefs.h10App].rr ? '' : ' — heart rate only, no RR intervals, so HRV must come from the typed values or Apple Watch'}.` + ': RR intervals and/or heart rate (CSV/TXT). Compute nightly HRV (RMSSD, ln RMSSD, SDNN), resting HR and HR dips yourself from the raw RR data where possible; prefer that over the hand-typed values in the table, but use them to cross-check. Flag artefacts (strap contact loss, ectopic beats).\n' : ''}${exp.sources.apple ? `- **Apple Health export** (${S.prefs.appleApp === 'healthsave' ? 'HealthSave CSV export covering the whole period' : '`export.zip` → `export.xml`'}). Relevant types: \`HKCategoryTypeIdentifierSleepAnalysis\` (InBed, AsleepCore, AsleepDeep, AsleepREM, Awake), \`HKQuantityTypeIdentifierHeartRateVariabilitySDNN\`, \`HKQuantityTypeIdentifierRestingHeartRate\`, \`HKQuantityTypeIdentifierRespiratoryRate\`, \`HKQuantityTypeIdentifierAppleSleepingWristTemperature\`, \`HKQuantityTypeIdentifierOxygenSaturation\`, \`HKQuantityTypeIdentifierHeartRate\`. Only use records between ${sch[0]?.date || exp.start} and ${addDays(last, 1)}.\n` : ''}${exp.sources.video ? '- **Time-lapse videos** of the night (or frames from them), named by date. Note mouth opening, sleep position changes, restlessness and disturbances with approximate times, and relate them to the condition and the HR/HRV data.\n' : ''}- If no files are attached, analyse the table alone.
 
 **How to match data to nights:** each row is one night, named by the **evening I went to bed** (\`date_bed\`). The sleep itself and morning readings fall on \`date_wake\` (the next calendar day). Assign any sleep/HRV/video record that starts between 18:00 on \`date_bed\` and 12:00 on \`date_wake\` to that night. Evening fields describe the day *before* the night. \`captured_*\` columns say which device files should exist for each night.
 
@@ -1028,6 +1145,9 @@ ${(exp.checklist || []).length ? `- **Pre-bed checklist:** ${exp.checklist.map((
 | Column | Meaning | Unit / scale | Source | Logged | Better |
 |---|---|---|---|---|---|
 ${dict.join('\n')}
+
+## Data files
+${filesSection(exp)}
 
 ## Nightly log (CSV)
 \`\`\`csv
@@ -1141,7 +1261,8 @@ function openNight(date, focus, instant) {
   const devs = DEVICE_SOURCES.filter((d) => exp.sources[d.id]);
   if (devs.length) {
     morning += groupBlock({ name: 'Captured', icon: 'check' }, 'Which recordings exist for this night?',
-      `<div class="chips">${devs.map((d) => `<button class="tchip ${v[`cap.${d.id}`] ? 'on' : ''}" data-action="cap" data-key="cap.${d.id}">${icon(d.icon)} ${esc(d.device)}</button>`).join('')}</div>`);
+      `<div class="chips">${devs.map((d) => `<button class="tchip ${v[`cap.${d.id}`] ? 'on' : ''}" data-action="cap" data-key="cap.${d.id}">${icon(d.icon)} ${esc(d.device)}</button>`).join('')}</div>
+      ${devs.some((d) => d.id !== 'apple') ? `<button class="fname" data-action="copy-fname" data-name="${esc(fileBase(exp, s))}">Name files <code>${esc(fileBase(exp, s))}_${devs.find((d) => d.id !== 'apple').id}…</code> ${icon('copy', 'i sm')}</button>` : ''}`);
   }
   for (const src of SOURCES.filter((x) => x.when === 'morning' && exp.sources[x.id])) {
     const fs = fieldsFor(src.id, 'morning'); if (!fs.length) continue;
@@ -1531,6 +1652,9 @@ document.addEventListener('click', async (ev) => {
     case 'sync-on': S.sync = { key: newSyncCode(), last: null }; save(true); setSyncState('idle'); refreshExperimentsSheet(); await syncNow(true); refreshExperimentsSheet(); break;
     case 'sync-now': await syncNow(true); refreshExperimentsSheet(); break;
     case 'copy-code': await copyText(S.sync.key); break;
+    case 'copy-fname': await copyText(t.dataset.name); break;
+    case 'copy-fnames': await copyText(fileNameList(exp)); break;
+    case 'pref': { S.prefs[t.dataset.k] = t.dataset.v; save(true); const open = $$('.guide details').map((d) => d.open); render(); $$('.guide details').forEach((d, i) => { d.open = !!open[i]; }); break; }
     case 'sync-off':
       if (!(await confirmDialog({ title: 'Turn off sync here?', text: 'Data stays on this device and in the cloud. You can re-link with the same code later.', ok: 'Turn off', danger: false }))) break;
       S.sync = null; setSyncState('off'); save(true); refreshExperimentsSheet(); render(); break;

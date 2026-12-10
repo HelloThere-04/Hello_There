@@ -458,3 +458,18 @@ svg.i.sm { width: 15px; height: 15px; }
 .bar-track i { display: block; height: 100%; border-radius: 6px; transition: width 0.6s var(--ease); }
 .bar-row .num { text-align: right; font-weight: 700; font-size: 15px; }
 .bar-row .num small { font-weight: 500; color: var(--text-3); font-size: 11px; }
+
+/* ---------- file collection guide ---------- */
+.guide { padding: 14px 16px; }
+.guide summary { display: flex; align-items: center; gap: 12px; color: var(--text); }
+.guide summary b { display: block; font-size: 16px; }
+.guide summary small { display: block; font-size: 13px; font-weight: 500; color: var(--text-3); margin-top: 1px; }
+.guide summary .chev { color: var(--text-3); transition: transform 0.2s var(--ease); }
+.guide details[open] summary .chev { transform: rotate(90deg); }
+.guide ol.steps { margin-top: 14px; line-height: 1.45; }
+.guide code, .fname code { font: 12.5px ui-monospace, "SF Mono", Menlo, monospace; background: rgba(255,255,255,0.07); padding: 1px 5px; border-radius: 6px; color: var(--text); overflow-wrap: anywhere; }
+table.t.files td, table.t.files th { text-align: center; }
+table.t.files td:first-child, table.t.files th:first-child { text-align: left; }
+table.t.files .ok { color: var(--good); display: inline-flex; }
+.fname { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; font-size: 13px; color: var(--text-3); text-align: left; flex-wrap: wrap; }
+.fname svg { color: var(--ui); }

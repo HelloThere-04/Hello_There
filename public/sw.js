@@ -1,5 +1,5 @@
 /* Sleep A/B Logger service worker — offline app shell. Bump VERSION on every deploy. */
-const VERSION = 'sleepab-v3';
+const VERSION = 'sleepab-v4';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
